@@ -1,5 +1,4 @@
 package app
-package app
 
 import (
 	"database/sql"
@@ -12,11 +11,11 @@ import (
 // Database holds all the database connections and repositories
 type Database struct {
 	Connection *sql.DB
-	
+
 	// Repositories
-	UserRepository     repository.UserRepository
-	MeetingRepository  repository.MeetingRepository
-	ChatRepository     repository.ChatRepository
+	UserRepository      repository.UserRepository
+	MeetingRepository   repository.MeetingRepository
+	ChatRepository      repository.ChatRepository
 	RecordingRepository repository.RecordingRepository
 }
 
@@ -24,28 +23,28 @@ type Database struct {
 func InitDatabase() (*Database, error) {
 	// Load database configuration
 	dbConfig := config.LoadDatabaseConfig()
-	
+
 	// Connect to database
 	dbConn, err := config.ConnectDatabase(dbConfig)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	// Initialize repositories
 	userRepo := repository.NewUserRepository(dbConn)
 	meetingRepo := repository.NewMeetingRepository(dbConn)
 	chatRepo := repository.NewChatRepository(dbConn)
 	recordingRepo := repository.NewRecordingRepository(dbConn)
-	
+
 	// Create database instance
 	database := &Database{
-		Connection:         dbConn,
-		UserRepository:     userRepo,
-		MeetingRepository:  meetingRepo,
-		ChatRepository:     chatRepo,
+		Connection:          dbConn,
+		UserRepository:      userRepo,
+		MeetingRepository:   meetingRepo,
+		ChatRepository:      chatRepo,
 		RecordingRepository: recordingRepo,
 	}
-	
+
 	log.Println("Database initialized successfully")
 	return database, nil
 }
