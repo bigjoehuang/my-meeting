@@ -1,0 +1,27 @@
+# 后端服务配置文件
+
+server:
+  port: 8080
+  mode: debug # debug, release
+
+database:
+  host: localhost
+  port: 5432
+  user: meeting_user
+  password: meeting_pass
+  dbname: meeting_app
+  sslmode: disable
+
+redis:
+  addr: localhost:6379
+  password: ""
+  db: 0
+
+jwt:
+  secret: meeting_app_secret_key
+  expire: 86400 # 24小时
+
+webrtc:
+  stun_servers:
+    - stun:stun.l.google.com:19302
+  turn_servers: []

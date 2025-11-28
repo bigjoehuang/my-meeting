@@ -127,7 +127,7 @@ sudo systemctl start postgresql.service
 1. 创建数据库用户：
 ```bash
 sudo -u postgres createuser --interactive --pwprompt
-# 输入用户名：meeting_user
+# 输入用户名： meeting_user
 # 输入密码：meeting_pass
 # 是否超级用户：n
 # 是否允许创建数据库：y
