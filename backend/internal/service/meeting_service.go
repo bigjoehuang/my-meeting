@@ -1,0 +1,321 @@
+package service
+
+import (
+	"fmt"
+	"math/rand"
+	"time"
+
+	"github.com/google/uuid"
+
+	"meeting-app/internal/model"
+	"meeting-app/internal/repository"
+)
+
+// MeetingService defines the interface for meeting business logic
+type MeetingService interface {
+	CreateMeeting(title, description string, hostUserID int64, maxParticipants int, startTime time.Time) (*model.Meeting, error)
+	GetMeetingByID(id int64) (*model.Meeting, error)
+	UpdateMeeting(id int64, title, description string) (*model.Meeting, error)
+	EndMeeting(id int64) error
+	DeleteMeeting(id int64) error
+
+	CreateInvitation(meetingID int64, maxUses int, expirationHours int, createdBy int64) (*model.Invitation, error)
+	GetInvitationByCode(code string) (*model.Invitation, error)
+	ValidateInvitation(code string) (*model.Invitation, error)
+	RevokeInvitation(code string) error
+
+	JoinMeeting(meetingID int64, userID int64, role string) (*model.MeetingParticipant, error)
+	LeaveMeeting(participantID int64) error
+	GetMeetingParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
+	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
+}
+
+// meetingService implements MeetingService interface
+type meetingService struct {
+	meetingRepo repository.MeetingRepository
+	userRepo    repository.UserRepository
+}
+
+// NewMeetingService creates a new instance of MeetingService
+func NewMeetingService(meetingRepo repository.MeetingRepository, userRepo repository.UserRepository) MeetingService {
+	return &meetingService{
+		meetingRepo: meetingRepo,
+		userRepo:    userRepo,
+	}
+}
+
+// CreateMeeting creates a new meeting
+func (s *meetingService) CreateMeeting(title, description string, hostUserID int64, maxParticipants int, startTime time.Time) (*model.Meeting, error) {
+	if title == "" {
+		return nil, fmt.Errorf("meeting title cannot be empty")
+	}
+
+	if hostUserID <= 0 {
+		return nil, fmt.Errorf("invalid host user id")
+	}
+
+	_, err := s.userRepo.GetByID(hostUserID)
+	if err != nil {
+		return nil, err
+	}
+
+	meeting := &model.Meeting{
+		MeetingID:       uuid.New(),
+		Title:           title,
+		Description:     description,
+		HostUserID:      hostUserID,
+		MaxParticipants: maxParticipants,
+		StartTime:       startTime,
+		IsActive:        true,
+	}
+
+	if err := s.meetingRepo.CreateMeeting(meeting); err != nil {
+		return nil, fmt.Errorf("failed to create meeting: %w", err)
+	}
+
+	return meeting, nil
+}
+
+// GetMeetingByID retrieves a meeting by ID
+func (s *meetingService) GetMeetingByID(id int64) (*model.Meeting, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("invalid meeting id")
+	}
+
+	meeting, err := s.meetingRepo.GetMeetingByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if meeting == nil {
+		return nil, ErrMeetingNotFound
+	}
+
+	return meeting, nil
+}
+
+// UpdateMeeting updates a meeting's information
+func (s *meetingService) UpdateMeeting(id int64, title, description string) (*model.Meeting, error) {
+	meeting, err := s.GetMeetingByID(id)
+	if err != nil {
+		return nil, err
+	}
+
+	if title != "" {
+		meeting.Title = title
+	}
+	meeting.Description = description
+
+	if err := s.meetingRepo.UpdateMeeting(meeting); err != nil {
+		return nil, fmt.Errorf("failed to update meeting: %w", err)
+	}
+
+	return meeting, nil
+}
+
+// EndMeeting ends an active meeting
+func (s *meetingService) EndMeeting(id int64) error {
+	meeting, err := s.GetMeetingByID(id)
+	if err != nil {
+		return err
+	}
+
+	if !meeting.IsActive {
+		return fmt.Errorf("meeting is not active")
+	}
+
+	return s.meetingRepo.EndMeeting(id)
+}
+
+// DeleteMeeting deletes a meeting
+func (s *meetingService) DeleteMeeting(id int64) error {
+	meeting, err := s.GetMeetingByID(id)
+	if err != nil {
+		return err
+	}
+
+	return s.meetingRepo.DeleteMeeting(meeting.ID)
+}
+
+// CreateInvitation creates a new invitation for a meeting
+func (s *meetingService) CreateInvitation(meetingID int64, maxUses int, expirationHours int, createdBy int64) (*model.Invitation, error) {
+	meeting, err := s.GetMeetingByID(meetingID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !meeting.IsActive {
+		return nil, ErrMeetingNotActive
+	}
+
+	inviteCode := generateInviteCode()
+
+	expiresAt := time.Now().Add(time.Duration(expirationHours) * time.Hour)
+
+	invitation := &model.Invitation{
+		MeetingID:  meeting.ID,
+		InviteCode: inviteCode,
+		ExpiresAt:  expiresAt,
+		MaxUses:    maxUses,
+		UsedCount:  0,
+		IsActive:   true,
+		CreatedBy:  createdBy,
+	}
+
+	if err := s.meetingRepo.CreateInvitation(invitation); err != nil {
+		return nil, fmt.Errorf("failed to create invitation: %w", err)
+	}
+
+	return invitation, nil
+}
+
+// GetInvitationByCode retrieves an invitation by code
+func (s *meetingService) GetInvitationByCode(code string) (*model.Invitation, error) {
+	if code == "" {
+		return nil, fmt.Errorf("invitation code cannot be empty")
+	}
+
+	invitation, err := s.meetingRepo.GetInvitationByCode(code)
+	if err != nil {
+		return nil, err
+	}
+	if invitation == nil {
+		return nil, ErrInvalidInviteCode
+	}
+
+	return invitation, nil
+}
+
+// ValidateInvitation validates if an invitation is still usable
+func (s *meetingService) ValidateInvitation(code string) (*model.Invitation, error) {
+	invitation, err := s.GetInvitationByCode(code)
+	if err != nil {
+		return nil, err
+	}
+
+	if !invitation.IsActive {
+		return nil, fmt.Errorf("invitation is not active")
+	}
+
+	if time.Now().After(invitation.ExpiresAt) {
+		return nil, ErrInviteCodeExpired
+	}
+
+	if invitation.MaxUses > 0 && invitation.UsedCount >= invitation.MaxUses {
+		return nil, fmt.Errorf("invitation has reached maximum uses")
+	}
+
+	return invitation, nil
+}
+
+// RevokeInvitation revokes an invitation
+func (s *meetingService) RevokeInvitation(code string) error {
+	invitation, err := s.GetInvitationByCode(code)
+	if err != nil {
+		return err
+	}
+
+	invitation.IsActive = false
+	return s.meetingRepo.UpdateInvitation(invitation)
+}
+
+// JoinMeeting adds a user to a meeting
+func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string) (*model.MeetingParticipant, error) {
+	meeting, err := s.GetMeetingByID(meetingID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !meeting.IsActive {
+		return nil, ErrMeetingNotActive
+	}
+
+	_, err = s.userRepo.GetByID(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	participants, err := s.GetMeetingParticipants(meetingID)
+	if err != nil {
+		return nil, err
+	}
+
+	if meeting.MaxParticipants > 0 && len(participants) >= meeting.MaxParticipants {
+		return nil, fmt.Errorf("meeting has reached maximum participants")
+	}
+
+	participant := &model.MeetingParticipant{
+		MeetingID: meeting.ID,
+		UserID:    userID,
+		Role:      role,
+		IsActive:  true,
+	}
+
+	if err := s.meetingRepo.AddParticipant(participant); err != nil {
+		return nil, fmt.Errorf("failed to join meeting: %w", err)
+	}
+
+	return participant, nil
+}
+
+// LeaveMeeting removes a user from a meeting
+func (s *meetingService) LeaveMeeting(participantID int64) error {
+	if participantID <= 0 {
+		return fmt.Errorf("invalid participant id")
+	}
+
+	participant, err := s.meetingRepo.GetParticipantByID(participantID)
+	if err != nil {
+		return err
+	}
+	if participant == nil {
+		return fmt.Errorf("participant not found")
+	}
+
+	return s.meetingRepo.RemoveParticipant(participantID)
+}
+
+// GetMeetingParticipants retrieves all participants of a meeting
+func (s *meetingService) GetMeetingParticipants(meetingID int64) ([]*model.MeetingParticipant, error) {
+	_, err := s.GetMeetingByID(meetingID)
+	if err != nil {
+		return nil, err
+	}
+
+	participants, err := s.meetingRepo.GetParticipants(meetingID)
+	if err != nil {
+		return nil, err
+	}
+
+	return participants, nil
+}
+
+// GetParticipantByID retrieves a participant by ID
+func (s *meetingService) GetParticipantByID(id int64) (*model.MeetingParticipant, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("invalid participant id")
+	}
+
+	participant, err := s.meetingRepo.GetParticipantByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if participant == nil {
+		return nil, fmt.Errorf("participant not found")
+	}
+
+	return participant, nil
+}
+
+// generateInviteCode generates a random invite code
+func generateInviteCode() string {
+	const charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	const codeLength = 8
+
+	seededRand := rand.New(rand.NewSource(time.Now().UnixNano()))
+	code := make([]byte, codeLength)
+	for i := range code {
+		code[i] = charset[seededRand.Intn(len(charset))]
+	}
+
+	return string(code)
+}
