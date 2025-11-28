@@ -3,39 +3,60 @@ package handler
 import (
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
 )
 
 // RegisterRoutes registers all API routes
 func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
+	// Initialize auth middleware
+	middleware.InitAuth()
+
 	// Create handlers
 	userHandler := NewUserHandler(services.UserService)
 	meetingHandler := NewMeetingHandler(services.MeetingService)
 	chatHandler := NewChatHandler(services.ChatService)
 	recordingHandler := NewRecordingHandler(services.RecordingService)
 
-	// User routes
-	userGroup := router.Group("/api/v1/users")
+	// Public routes (no authentication required)
+	apiV1 := router.Group("/api/v1")
 	{
-		userGroup.POST("/register", userHandler.Register)
-		userGroup.POST("/login", userHandler.Login)
-		userGroup.GET("/:id", userHandler.GetUserProfile)
+		// User routes (public)
+		userGroup := apiV1.Group("/users")
+		{
+			userGroup.POST("/register", userHandler.Register)
+			userGroup.POST("/login", userHandler.Login)
+		}
 	}
 
-	// Meeting routes
-	meetingGroup := router.Group("/api/v1/meetings")
+	// Protected routes (authentication required)
+	apiV1Auth := router.Group("/api/v1")
+	apiV1Auth.Use(middleware.AuthMiddleware())
 	{
-		meetingGroup.POST("", meetingHandler.CreateMeeting)
-		meetingGroup.GET("/:id", meetingHandler.GetMeeting)
-		meetingGroup.POST("/:id/invitations", meetingHandler.CreateInvitation)
-		meetingGroup.POST("/:id/join", meetingHandler.JoinMeeting)
-		meetingGroup.GET("/:id/participants", meetingHandler.GetMeetingParticipants)
-		meetingGroup.GET("/:id/recordings", recordingHandler.GetRecordings)
-		meetingGroup.GET("/:id/recordings/:recordingId", recordingHandler.GetRecording)
-	}
+		// User routes (protected)
+		userGroup := apiV1Auth.Group("/users")
+		{
+			userGroup.GET("/:id", userHandler.GetUserProfile)
+		}
 
-	// Chat routes
-	router.POST("/api/v1/meetings/:id/messages", chatHandler.SendMessage)
-	router.GET("/api/v1/meetings/:id/messages", chatHandler.GetMessages)
-	router.DELETE("/api/v1/meetings/:id/messages/:messageId", chatHandler.DeleteMessage)
+		// Meeting routes (protected)
+		meetingGroup := apiV1Auth.Group("/meetings")
+		{
+			meetingGroup.POST("", meetingHandler.CreateMeeting)
+			meetingGroup.GET("/:id", meetingHandler.GetMeeting)
+			meetingGroup.POST("/:id/invitations", meetingHandler.CreateInvitation)
+			meetingGroup.POST("/:id/join", meetingHandler.JoinMeeting)
+			meetingGroup.GET("/:id/participants", meetingHandler.GetMeetingParticipants)
+			meetingGroup.GET("/:id/recordings", recordingHandler.GetRecordings)
+			meetingGroup.GET("/:id/recordings/:recordingId", recordingHandler.GetRecording)
+		}
+
+		// Chat routes (protected)
+		chatGroup := apiV1Auth.Group("/meetings/:id")
+		{
+			chatGroup.POST("/messages", chatHandler.SendMessage)
+			chatGroup.GET("/messages", chatHandler.GetMessages)
+			chatGroup.DELETE("/messages/:messageId", chatHandler.DeleteMessage)
+		}
+	}
 }

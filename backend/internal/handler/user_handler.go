@@ -3,9 +3,11 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
 )
 
@@ -83,14 +85,26 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
+	// Generate JWT token
+	token, err := middleware.GenerateToken(user.ID, user.Username)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+		return
+	}
+
+	// Calculate expiration time (24 hours from now)
+	expiresAt := time.Now().Add(24 * time.Hour)
+
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
 		"message": "Login successful",
-		"data": UserResponse{
-			ID:       user.ID,
-			Username: user.Username,
-			Email:    user.Email,
-			Nickname: user.Nickname,
+		"data": gin.H{
+			"user_id":    user.ID,
+			"username":   user.Username,
+			"email":      user.Email,
+			"nickname":   user.Nickname,
+			"token":      token,
+			"expires_at": expiresAt.Format(time.RFC3339),
 		},
 	})
 }
