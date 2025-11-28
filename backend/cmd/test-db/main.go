@@ -19,7 +19,8 @@ func main() {
 
 	fmt.Println("\n========== Database Connection Test ==========")
 	fmt.Println("✓ Database connected successfully")
-	fmt.Println("✓ All repositories initialized\n")
+	fmt.Println("✓ All repositories initialized")
+	fmt.Println()
 
 	testUserRepository(database)
 	testMeetingRepository(database)
