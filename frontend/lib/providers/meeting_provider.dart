@@ -17,11 +17,13 @@ class MeetingProvider with ChangeNotifier {
   WebRTCService get webrtcService => _webrtcService;
 
   Meeting? _currentMeeting;
+  Invitation? _currentInvitation;
   bool _isLoading = false;
   String? _error;
   bool _isInMeeting = false;
 
   Meeting? get currentMeeting => _currentMeeting;
+  Invitation? get currentInvitation => _currentInvitation;
   bool get isLoading => _isLoading;
   String? get error => _error;
   bool get isInMeeting => _isInMeeting;
@@ -42,6 +44,15 @@ class MeetingProvider with ChangeNotifier {
       );
 
       _currentMeeting = meeting;
+      
+      // 自动创建邀请码
+      try {
+        _currentInvitation = await _apiService.createInvitation(meeting.id);
+      } catch (e) {
+        print('创建邀请码失败: $e');
+        // 不阻止会议创建，邀请码可以稍后手动创建
+      }
+      
       _isLoading = false;
       notifyListeners();
       return meeting;
@@ -66,10 +77,16 @@ class MeetingProvider with ChangeNotifier {
       await _signalingService.connect(meeting.meetingId);
       
       // 等待连接建立
-      await Future.delayed(const Duration(milliseconds: 500));
+      await Future.delayed(const Duration(milliseconds: 1000));
       
-      // 初始化 WebRTC
-      await _webrtcService.initialize();
+      // 初始化 WebRTC（包含获取媒体流）
+      try {
+        await _webrtcService.initialize();
+      } catch (e) {
+        // 如果获取媒体流失败，仍然允许进入会议（可能只有音频或没有媒体）
+        print('警告: 获取媒体流失败，但继续进入会议: $e');
+        // 可以继续，或者提示用户
+      }
       
       // 等待媒体流获取完成
       await Future.delayed(const Duration(milliseconds: 500));
@@ -82,6 +99,7 @@ class MeetingProvider with ChangeNotifier {
       return true;
     } catch (e) {
       _error = e.toString();
+      print('创建并加入会议失败: $e');
       notifyListeners();
       return false;
     }
@@ -100,15 +118,29 @@ class MeetingProvider with ChangeNotifier {
       // 获取会议信息
       final meeting = await _apiService.getMeeting(meetingId);
       _currentMeeting = meeting;
+      
+      // 尝试获取或创建邀请码（如果还没有）
+      if (_currentInvitation == null) {
+        try {
+          _currentInvitation = await _apiService.createInvitation(meeting.id);
+        } catch (e) {
+          print('创建邀请码失败: $e');
+        }
+      }
 
       // 连接到信令服务器
       await _signalingService.connect(meeting.meetingId);
       
       // 等待连接建立
-      await Future.delayed(const Duration(milliseconds: 500));
+      await Future.delayed(const Duration(milliseconds: 1000));
 
-      // 初始化 WebRTC
-      await _webrtcService.initialize();
+      // 初始化 WebRTC（包含获取媒体流）
+      try {
+        await _webrtcService.initialize();
+      } catch (e) {
+        // 如果获取媒体流失败，仍然允许进入会议
+        print('警告: 获取媒体流失败，但继续进入会议: $e');
+      }
       
       // 等待媒体流获取完成
       await Future.delayed(const Duration(milliseconds: 500));
@@ -128,11 +160,35 @@ class MeetingProvider with ChangeNotifier {
     }
   }
 
+  /// 创建邀请码
+  Future<Invitation?> createInvitation({int expiresInMinutes = 60, int maxUses = 10}) async {
+    if (_currentMeeting == null) {
+      _error = '当前没有会议';
+      notifyListeners();
+      return null;
+    }
+
+    try {
+      _currentInvitation = await _apiService.createInvitation(
+        _currentMeeting!.id,
+        expiresInMinutes: expiresInMinutes,
+        maxUses: maxUses,
+      );
+      notifyListeners();
+      return _currentInvitation;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
+
   /// 离开会议
   Future<void> leaveMeeting() async {
     await _webrtcService.dispose();
     await _signalingService.disconnect();
     _currentMeeting = null;
+    _currentInvitation = null;
     _isInMeeting = false;
     notifyListeners();
   }

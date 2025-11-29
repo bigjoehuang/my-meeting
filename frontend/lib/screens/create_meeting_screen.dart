@@ -44,10 +44,34 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
         ),
       );
     } else if (mounted) {
+      // 显示详细错误信息
+      final error = meetingProvider.error ?? '创建会议失败';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(meetingProvider.error ?? '创建会议失败'),
+          content: Text(error),
           backgroundColor: Colors.red,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: '查看详情',
+            textColor: Colors.white,
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('错误详情'),
+                  content: SingleChildScrollView(
+                    child: Text(error),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('关闭'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       );
     }

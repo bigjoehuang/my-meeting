@@ -123,7 +123,8 @@ func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 	middleware.SuccessResponse(c, http.StatusCreated, "Invitation created successfully", gin.H{
 		"invite_code": invitation.InviteCode,
 		"max_uses":    invitation.MaxUses,
-		"expires_at":  invitation.ExpiresAt,
+		"current_uses": invitation.UsedCount,
+		"expires_at":  invitation.ExpiresAt.Format(time.RFC3339),
 	})
 }
 

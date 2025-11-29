@@ -98,7 +98,7 @@ class Invitation {
       inviteCode: json['invite_code'] as String,
       expiresAt: DateTime.parse(json['expires_at'] as String),
       maxUses: json['max_uses'] as int,
-      currentUses: json['current_uses'] as int,
+      currentUses: json['current_uses'] as int? ?? 0, // 如果没有返回，默认为0
     );
   }
 }

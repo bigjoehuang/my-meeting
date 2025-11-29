@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../models/meeting.dart';
@@ -174,7 +175,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
         title: Text(widget.meeting.title),
         actions: [
           IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: '会议详情',
+            onPressed: () => _showMeetingInfo(context, meetingProvider),
+          ),
+          IconButton(
             icon: Icon(_showChat ? Icons.chat_bubble : Icons.chat_bubble_outline),
+            tooltip: _showChat ? '隐藏聊天' : '显示聊天',
             onPressed: () {
               setState(() {
                 _showChat = !_showChat;
@@ -420,6 +427,205 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   String _formatTime(DateTime time) {
     return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// 显示会议详情对话框
+  Future<void> _showMeetingInfo(BuildContext context, MeetingProvider meetingProvider) async {
+    // 如果没有邀请码，尝试创建一个
+    if (meetingProvider.currentInvitation == null) {
+      await meetingProvider.createInvitation();
+    }
+
+    final invitation = meetingProvider.currentInvitation;
+    final meeting = meetingProvider.currentMeeting ?? widget.meeting;
+
+    if (!context.mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.info_outline, color: Colors.blue),
+            SizedBox(width: 8),
+            Text('会议详情'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildInfoRow(
+                context,
+                label: '会议ID (数字)',
+                value: meeting.id.toString(),
+                icon: Icons.numbers,
+                helpText: '用于 API 调用',
+              ),
+              const SizedBox(height: 16),
+              _buildInfoRow(
+                context,
+                label: '会议UUID',
+                value: meeting.meetingId,
+                icon: Icons.tag,
+                helpText: '用于显示和分享',
+              ),
+              const SizedBox(height: 16),
+              if (invitation != null) ...[
+                _buildInfoRow(
+                  context,
+                  label: '邀请码',
+                  value: invitation.inviteCode,
+                  icon: Icons.vpn_key,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '有效期至: ${_formatDateTime(invitation.expiresAt)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[600],
+                  ),
+                ),
+                Text(
+                  '使用次数: ${invitation.currentUses}/${invitation.maxUses}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ] else ...[
+                const Text(
+                  '邀请码生成中...',
+                  style: TextStyle(color: Colors.grey),
+                ),
+                const SizedBox(height: 8),
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    await meetingProvider.createInvitation();
+                    if (context.mounted) {
+                      Navigator.of(context).pop();
+                      _showMeetingInfo(context, meetingProvider);
+                    }
+                  },
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('生成邀请码'),
+                ),
+              ],
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 8),
+              Text(
+                '提示：',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey[700],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '• 数字 ID 用于 API 调用和测试脚本',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                ),
+              ),
+              Text(
+                '• UUID 用于显示和分享',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                ),
+              ),
+              Text(
+                '• 将会议ID和邀请码分享给其他人，他们可以使用这些信息加入会议',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建信息行（带复制功能）
+  Widget _buildInfoRow(BuildContext context, {required String label, required String value, required IconData icon, String? helpText}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 18, color: Colors.grey[700]),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.grey[700],
+              ),
+            ),
+            if (helpText != null) ...[
+              const SizedBox(width: 8),
+              Tooltip(
+                message: helpText,
+                child: Icon(Icons.help_outline, size: 14, color: Colors.grey[500]),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.grey[100],
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.grey[300]!),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: SelectableText(
+                  value,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                icon: const Icon(Icons.copy, size: 20),
+                tooltip: '复制',
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: value));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('已复制 $label'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _formatDateTime(DateTime dateTime) {
+    return '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')} '
+        '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
 }
 

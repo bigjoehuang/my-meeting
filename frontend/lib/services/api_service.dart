@@ -126,14 +126,19 @@ class ApiService {
   /// 创建邀请码
   Future<Invitation> createInvitation(int meetingId, {int expiresInMinutes = 60, int maxUses = 10}) async {
     try {
+      // 后端期望 expiration_hours（小时），且最小值为1
+      // 将分钟转换为小时，至少为1小时
+      final expirationHours = (expiresInMinutes / 60).ceil();
+      final hours = expirationHours < 1 ? 1 : expirationHours;
+      
       final response = await _dio.post(
         ApiConfig.invitationsEndpoint.replaceAll('{id}', meetingId.toString()),
         data: {
-          'expires_in': expiresInMinutes,
+          'expiration_hours': hours,  // 后端期望的字段名和单位
           'max_uses': maxUses,
         },
       );
-      if (response.data['code'] == 200) {
+      if (response.data['code'] == 200 || response.statusCode == 201) {
         return Invitation.fromJson(response.data['data']);
       }
       throw Exception(response.data['message'] ?? '创建邀请码失败');

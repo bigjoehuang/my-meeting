@@ -12,6 +12,18 @@ import 'screens/home_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 抑制键盘事件警告（这是 Flutter 框架在 macOS 上的已知问题，不影响功能）
+  FlutterError.onError = (FlutterErrorDetails details) {
+    // 如果是键盘事件警告，忽略它
+    if (details.exception.toString().contains('KeyDownEvent') ||
+        details.exception.toString().contains('physical key is already pressed')) {
+      // 这是 Flutter 框架的已知问题，可以安全忽略
+      return;
+    }
+    // 其他错误正常处理
+    FlutterError.presentError(details);
+  };
+
   // 初始化服务
   final authService = AuthService();
   await authService.init();
