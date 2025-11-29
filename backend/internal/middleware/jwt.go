@@ -59,3 +59,8 @@ func ValidateToken(tokenString string) (*Claims, error) {
 	return claims, nil
 }
 
+// GetClaimsFromToken is an alias for ValidateToken for better readability
+func GetClaimsFromToken(tokenString string) (*Claims, error) {
+	return ValidateToken(tokenString)
+}
+
