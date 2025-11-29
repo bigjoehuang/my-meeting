@@ -111,13 +111,13 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
                 TextFormField(
                   controller: _titleController,
                   decoration: const InputDecoration(
-                    labelText: '会议标题',
+                    labelText: '标题',
                     prefixIcon: Icon(Icons.title),
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
-                      return '请输入会议标题';
+                      return '标题';
                     }
                     return null;
                   },
@@ -126,7 +126,7 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
                 TextFormField(
                   controller: _descriptionController,
                   decoration: const InputDecoration(
-                    labelText: '会议描述（可选）',
+                    labelText: '描述（可选）',
                     prefixIcon: Icon(Icons.description),
                     border: OutlineInputBorder(),
                   ),

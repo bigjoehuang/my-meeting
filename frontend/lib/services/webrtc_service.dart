@@ -68,9 +68,13 @@ class WebRTCService {
     _peerConnection!.onTrack = (RTCTrackEvent event) {
       if (event.streams.isNotEmpty) {
         final stream = event.streams[0];
+        // 检查流是否已经存在，避免重复添加
         if (!_remoteStreams.contains(stream)) {
           _remoteStreams.add(stream);
-          _remoteStreamController.add(List.from(_remoteStreams));
+          // 延迟通知，避免频繁触发
+          Future.delayed(const Duration(milliseconds: 100), () {
+            _remoteStreamController.add(List.from(_remoteStreams));
+          });
         }
       }
     };

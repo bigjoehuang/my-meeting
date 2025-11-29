@@ -7,6 +7,74 @@ import '../providers/meeting_provider.dart';
 import '../services/signaling_service.dart';
 import '../models/message.dart';
 
+/// 等待界面（独立的 Widget，避免频繁重建）
+class _WaitingView extends StatelessWidget {
+  const _WaitingView();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(color: Colors.white),
+          SizedBox(height: 16),
+          Text(
+            '等待其他参与者加入...',
+            style: TextStyle(color: Colors.white),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// AppBar（独立的 Widget，避免频繁重建）
+class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
+  final String meetingTitle;
+  final bool showParticipants;
+  final bool showChat;
+  final VoidCallback onToggleParticipants;
+  final VoidCallback onToggleChat;
+  final VoidCallback onShowInfo;
+
+  const _MeetingAppBar({
+    required this.meetingTitle,
+    required this.showParticipants,
+    required this.showChat,
+    required this.onToggleParticipants,
+    required this.onToggleChat,
+    required this.onShowInfo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBar(
+      title: Text(meetingTitle),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.info_outline),
+          // 移除 tooltip 避免 ticker 冲突
+          onPressed: onShowInfo,
+        ),
+        IconButton(
+          icon: Icon(showParticipants ? Icons.people : Icons.people_outline),
+          // 移除 tooltip 避免 ticker 冲突
+          onPressed: onToggleParticipants,
+        ),
+        IconButton(
+          icon: Icon(showChat ? Icons.chat_bubble : Icons.chat_bubble_outline),
+          // 移除 tooltip 避免 ticker 冲突
+          onPressed: onToggleChat,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+}
+
 /// 会议界面（包含视频和聊天）
 class MeetingScreen extends StatefulWidget {
   final Meeting meeting;
@@ -25,6 +93,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
   final ScrollController _messageScrollController = ScrollController();
   bool _showChat = false;
   bool _showParticipants = false;
+  int? _lastBuildTime; // 用于限制 build 日志频率
+  StreamSubscription<MediaStream?>? _localStreamSubscription;
+  StreamSubscription<List<MediaStream>>? _remoteStreamsSubscription;
+  StreamSubscription<SignalingMessage>? _messageSubscription;
 
   @override
   void initState() {
@@ -39,14 +111,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     await meetingProvider.loadParticipants();
     // 只在参与者区域显示时才开始定期刷新
-    if (_showParticipants) {
-      meetingProvider.startParticipantsRefresh(shouldRefresh: true);
-    }
+    // 注意：不要在这里自动开始刷新，由用户点击按钮时才开始
   }
 
   Future<void> _initRenderers() async {
     await _localRenderer.initialize();
-    setState(() {});
+    // 移除不必要的 setState，初始化不需要触发重建
+    // setState(() {});
   }
 
   void _setupListeners() {
@@ -54,20 +125,37 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final webrtcService = meetingProvider.webrtcService;
     final signalingService = meetingProvider.signalingService;
 
-    // 监听本地流
+    // 监听本地流（只在流真正变化时更新）
     webrtcService.localStreamStream.listen((stream) {
       if (mounted) {
-        if (stream != null) {
+        final currentStream = _localRenderer.srcObject;
+        // 只在流真正变化时才更新
+        if (stream != currentStream) {
           _localRenderer.srcObject = stream;
+          // 使用 WidgetsBinding 延迟更新，避免频繁重建
+          debugPrint('🟣 本地流变化，准备更新 - ${DateTime.now().millisecondsSinceEpoch}');
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              debugPrint('🟣 本地流更新 setState - ${DateTime.now().millisecondsSinceEpoch}');
+              setState(() {
+                // 更新状态以刷新视频区域
+              });
+            }
+          });
         }
-        setState(() {
-          // 更新状态以刷新视频区域
-        });
       }
     });
 
     // 监听远程流
     webrtcService.remoteStreamsStream.listen((streams) async {
+      // 先检查流是否真的变化了
+      if (streams.length == _remoteRenderers.length) {
+        // 流数量相同，可能没有变化，跳过更新
+        debugPrint('🟢 远程流数量未变化，跳过更新');
+        return;
+      }
+      
+      debugPrint('🟡 远程流变化，准备更新: ${streams.length}');
       // 先清理旧的渲染器
       for (var renderer in _remoteRenderers) {
         await renderer.dispose();
@@ -82,9 +170,20 @@ class _MeetingScreenState extends State<MeetingScreen> {
       }
       
       if (mounted) {
-        setState(() {
-          _remoteRenderers.clear();
-          _remoteRenderers.addAll(newRenderers);
+        // 使用更长的延迟，确保不会频繁触发
+        Future.delayed(const Duration(milliseconds: 100), () {
+          if (mounted) {
+            // 使用 postFrameCallback 延迟更新，避免频繁重建
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                debugPrint('🟡 执行远程流更新 setState');
+                setState(() {
+                  _remoteRenderers.clear();
+                  _remoteRenderers.addAll(newRenderers);
+                });
+              }
+            });
+          }
         });
       }
     });
@@ -92,22 +191,34 @@ class _MeetingScreenState extends State<MeetingScreen> {
     // 监听聊天消息和系统消息
     signalingService.messageStream.listen((message) {
       if (message.type == SignalingMessageType.chat) {
-        setState(() {
-          _messages.add(ChatMessage(
-            id: DateTime.now().millisecondsSinceEpoch,
-            meetingId: widget.meeting.id,
-            senderUserId: int.tryParse(message.from) ?? 0,
-            messageType: message.data['message_type'] ?? 'text',
-            content: message.data['content'] ?? '',
-            sentAt: DateTime.now(),
-          ));
+        debugPrint('🟡 收到新消息，准备更新');
+        // 使用更长的延迟，批量处理消息更新
+        Future.delayed(const Duration(milliseconds: 100), () {
+          if (mounted) {
+            // 使用 postFrameCallback 延迟更新，避免频繁重建
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                debugPrint('🟡 执行消息添加 setState');
+                setState(() {
+                  _messages.add(ChatMessage(
+                    id: DateTime.now().millisecondsSinceEpoch,
+                    meetingId: widget.meeting.id,
+                    senderUserId: int.tryParse(message.from) ?? 0,
+                    messageType: message.data['message_type'] ?? 'text',
+                    content: message.data['content'] ?? '',
+                    sentAt: DateTime.now(),
+                  ));
+                });
+                _scrollToBottom();
+              }
+            });
+          }
         });
-        _scrollToBottom();
       }
     });
     
-    // 定期加载消息（包括系统消息）
-    _loadMessagesPeriodically(meetingProvider);
+    // 不自动开始定期加载消息，只在用户打开聊天时才加载
+    // _loadMessagesPeriodically(meetingProvider);
   }
 
   Future<void> _loadMessages() async {
@@ -116,11 +227,26 @@ class _MeetingScreenState extends State<MeetingScreen> {
     try {
       final messages = await meetingProvider.apiService.getMessages(widget.meeting.id);
       if (mounted) {
-        setState(() {
-          _messages.clear();
-          _messages.addAll(messages);
+        // 只在消息真正变化时才更新，避免频繁重建
+        final messageIds = messages.map((m) => m.id).toSet();
+        final currentIds = _messages.map((m) => m.id).toSet();
+        
+        // 如果消息没有变化，不更新
+        if (messageIds.length == currentIds.length && 
+            messageIds.every((id) => currentIds.contains(id))) {
+          return;
+        }
+        
+        // 使用 postFrameCallback 延迟更新，避免频繁重建
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            setState(() {
+              _messages.clear();
+              _messages.addAll(messages);
+            });
+            _scrollToBottom();
+          }
         });
-        _scrollToBottom();
       }
     } catch (e) {
       print('加载消息失败: $e');
@@ -128,22 +254,34 @@ class _MeetingScreenState extends State<MeetingScreen> {
     }
   }
   
+  // 停止消息定期刷新的标志
+  bool _stopMessagesRefresh = false;
+  
   void _loadMessagesPeriodically(MeetingProvider meetingProvider) {
-    // 每10秒加载一次消息，确保系统消息能及时显示
+    // 如果已停止刷新，不再继续
+    if (_stopMessagesRefresh) {
+      return;
+    }
+    
+    // 每60秒加载一次消息，大幅减少频繁请求
     // 只在聊天区域显示时才刷新，减少不必要的请求
-    Future.delayed(const Duration(seconds: 10), () {
-      if (mounted && meetingProvider.isInMeeting && _showChat) {
+    Future.delayed(const Duration(seconds: 60), () {
+      if (mounted && meetingProvider.isInMeeting && _showChat && !_stopMessagesRefresh) {
         _loadMessages();
         _loadMessagesPeriodically(meetingProvider);
-      } else if (mounted && meetingProvider.isInMeeting) {
+      } else if (mounted && meetingProvider.isInMeeting && !_stopMessagesRefresh) {
         // 即使聊天区域未显示，也定期检查（间隔更长）
-        Future.delayed(const Duration(seconds: 20), () {
-          if (mounted && meetingProvider.isInMeeting) {
+        Future.delayed(const Duration(seconds: 120), () {
+          if (mounted && meetingProvider.isInMeeting && !_stopMessagesRefresh) {
             _loadMessagesPeriodically(meetingProvider);
           }
         });
       }
     });
+  }
+  
+  void _stopMessagesRefreshPeriodically() {
+    _stopMessagesRefresh = true;
   }
 
   void _scrollToBottom() {
@@ -208,6 +346,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
   @override
   void dispose() {
     // 停止所有刷新
+    _stopMessagesRefreshPeriodically();
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     meetingProvider.stopParticipantsRefresh();
     
@@ -224,72 +363,82 @@ class _MeetingScreenState extends State<MeetingScreen> {
   Widget build(BuildContext context) {
     // 使用 listen: false 避免频繁重建，只在需要时手动获取
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    
+    // 调试：记录 build 调用（限制频率，避免日志过多）
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (_lastBuildTime == null || now - _lastBuildTime! > 1000) {
+      debugPrint('🔵 MeetingScreen.build() 被调用 - $now');
+      _lastBuildTime = now;
+    }
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.meeting.title),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.info_outline),
-            tooltip: '会议详情',
-            onPressed: () => _showMeetingInfo(context, meetingProvider),
-          ),
-          IconButton(
-            icon: Icon(_showParticipants ? Icons.people : Icons.people_outline),
-            tooltip: _showParticipants ? '隐藏参与者' : '显示参与者',
-            onPressed: () {
-              final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-              setState(() {
-                _showParticipants = !_showParticipants;
-              });
-              // 显示时开始刷新，隐藏时停止刷新
-              if (_showParticipants) {
-                meetingProvider.loadParticipants();
-                meetingProvider.startParticipantsRefresh(shouldRefresh: true);
-              } else {
-                meetingProvider.stopParticipantsRefresh();
-              }
-            },
-          ),
-          IconButton(
-            icon: Icon(_showChat ? Icons.chat_bubble : Icons.chat_bubble_outline),
-            tooltip: _showChat ? '隐藏聊天' : '显示聊天',
-            onPressed: () {
-              setState(() {
-                _showChat = !_showChat;
-              });
-              // 显示聊天时，立即加载一次消息并开始定期刷新
-              if (_showChat) {
-                _loadMessages();
-                final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-                _loadMessagesPeriodically(meetingProvider);
-              }
-            },
-          ),
-        ],
+      appBar: _MeetingAppBar(
+        meetingTitle: widget.meeting.title,
+        showParticipants: _showParticipants,
+        showChat: _showChat,
+        onToggleParticipants: () {
+          final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+          setState(() {
+            _showParticipants = !_showParticipants;
+          });
+          if (_showParticipants) {
+            meetingProvider.loadParticipants();
+            meetingProvider.startParticipantsRefresh(shouldRefresh: true);
+          } else {
+            meetingProvider.stopParticipantsRefresh();
+          }
+        },
+        onToggleChat: () {
+          setState(() {
+            _showChat = !_showChat;
+          });
+          if (_showChat) {
+            _stopMessagesRefresh = false; // 重置停止标志
+            _loadMessages();
+            final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+            _loadMessagesPeriodically(meetingProvider);
+          } else {
+            _stopMessagesRefreshPeriodically(); // 停止刷新
+          }
+        },
+        onShowInfo: () {
+          final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+          _showMeetingInfo(context, meetingProvider);
+        },
       ),
-      body: Row(
-        children: [
-          // 视频区域
-          Expanded(
-            flex: (_showChat || _showParticipants) ? 2 : 1,
-            child: _buildVideoArea(meetingProvider),
-          ),
-          // 参与者列表
-          if (_showParticipants)
-            SizedBox(
-              width: 250,
-              child: _buildParticipantsArea(meetingProvider),
-            ),
-          // 聊天区域
-          if (_showChat)
-            SizedBox(
-              width: 300,
-              child: _buildChatArea(),
-            ),
-        ],
+      // 使用 RepaintBoundary 隔离 body，避免频繁重绘
+      body: RepaintBoundary(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // 使用 LayoutBuilder 确保布局稳定
+            return Row(
+              children: [
+                // 视频区域（使用固定的 flex 值，避免动态计算）
+                Expanded(
+                  flex: (_showChat || _showParticipants) ? 2 : 1,
+                  child: _buildVideoArea(meetingProvider),
+                ),
+                // 参与者列表
+                if (_showParticipants)
+                  SizedBox(
+                    width: 250,
+                    child: _buildParticipantsArea(meetingProvider),
+                  ),
+                // 聊天区域
+                if (_showChat)
+                  SizedBox(
+                    width: 300,
+                    child: _buildChatArea(),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
-      bottomNavigationBar: _buildControlBar(meetingProvider),
+      // 使用 RepaintBoundary 隔离 bottomNavigationBar，避免频繁重绘
+      bottomNavigationBar: RepaintBoundary(
+        child: _buildControlBar(meetingProvider),
+      ),
     );
   }
 
@@ -300,19 +449,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
     return Container(
       color: Colors.black,
       child: totalVideos == 0
-          ? const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircularProgressIndicator(color: Colors.white),
-                  SizedBox(height: 16),
-                  Text(
-                    '等待其他参与者加入...',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                ],
-              ),
-            )
+          ? const _WaitingView()  // 使用独立的 Widget，避免重建
           : GridView.builder(
               // 禁用滚动，避免布局移动
               physics: const NeverScrollableScrollPhysics(),
@@ -671,10 +808,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
             ),
             if (helpText != null) ...[
               const SizedBox(width: 8),
-              Tooltip(
-                message: helpText,
-                child: Icon(Icons.help_outline, size: 14, color: Colors.grey[500]),
-              ),
+              // Tooltip 导致 ticker 冲突，暂时移除，直接显示图标
+              Icon(Icons.help_outline, size: 14, color: Colors.grey[500]),
             ],
           ],
         ),
@@ -700,7 +835,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
               const SizedBox(width: 8),
               IconButton(
                 icon: const Icon(Icons.copy, size: 20),
-                tooltip: '复制',
+                // 移除 tooltip 避免 ticker 冲突
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: value));
                   ScaffoldMessenger.of(context).showSnackBar(

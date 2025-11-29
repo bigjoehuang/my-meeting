@@ -242,12 +242,10 @@ class MeetingProvider with ChangeNotifier {
   }
 
   void _refreshParticipantsIfNeeded() {
-    // 每15秒刷新一次参与者列表（仅在需要时）
-    Future.delayed(const Duration(seconds: 15), () {
-      if (_isInMeeting && _currentMeeting != null) {
-        if (_shouldRefreshParticipants) {
-          loadParticipants();
-        }
+    // 每60秒刷新一次参与者列表（仅在需要时），大幅减少频繁刷新
+    Future.delayed(const Duration(seconds: 60), () {
+      if (_isInMeeting && _currentMeeting != null && _shouldRefreshParticipants) {
+        loadParticipants();
         _refreshParticipantsIfNeeded(); // 继续检查
       }
     });
