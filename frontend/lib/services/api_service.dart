@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../config/api_config.dart';
 import '../models/user.dart';
 import '../models/meeting.dart';
@@ -66,8 +67,25 @@ class ApiService {
       if (response.data['code'] == 200) {
         return LoginResponse.fromJson(response.data);
       }
-      throw Exception(response.data['message'] ?? '登录失败');
+      final errorMessage = response.data['message'] ?? '登录失败';
+      debugPrint('登录 API 返回错误: $errorMessage');
+      debugPrint('响应数据: ${response.data}');
+      throw Exception(errorMessage);
     } catch (e) {
+      // 在控制台输出详细错误信息
+      debugPrint('登录 API 调用失败: $e');
+      if (e is DioException) {
+        debugPrint('DioException 详情:');
+        debugPrint('  - 状态码: ${e.response?.statusCode}');
+        debugPrint('  - 响应数据: ${e.response?.data}');
+        debugPrint('  - 请求路径: ${e.requestOptions.path}');
+        debugPrint('  - 请求数据: ${e.requestOptions.data}');
+        debugPrint('  - 错误类型: ${e.type}');
+        debugPrint('  - 错误消息: ${e.message}');
+        if (e.response?.data != null) {
+          debugPrint('  - 完整响应: ${e.response?.data}');
+        }
+      }
       throw Exception('登录失败: ${e.toString()}');
     }
   }

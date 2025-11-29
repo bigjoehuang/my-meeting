@@ -56,8 +56,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
     // 监听本地流
     webrtcService.localStreamStream.listen((stream) {
-      if (stream != null) {
-        _localRenderer.srcObject = stream;
+      if (mounted) {
+        if (stream != null) {
+          _localRenderer.srcObject = stream;
+        }
+        setState(() {
+          // 更新状态以刷新视频区域
+        });
       }
     });
 
@@ -217,7 +222,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final meetingProvider = Provider.of<MeetingProvider>(context);
+    // 使用 listen: false 避免频繁重建，只在需要时手动获取
+    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
 
     return Scaffold(
       appBar: AppBar(
@@ -288,16 +294,19 @@ class _MeetingScreenState extends State<MeetingScreen> {
   }
 
   Widget _buildVideoArea(MeetingProvider meetingProvider) {
+    final hasLocalStream = _localRenderer.srcObject != null;
+    final totalVideos = (hasLocalStream ? 1 : 0) + _remoteRenderers.length;
+    
     return Container(
       color: Colors.black,
-      child: _remoteRenderers.isEmpty
-          ? Center(
+      child: totalVideos == 0
+          ? const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: 16),
-                  const Text(
+                  CircularProgressIndicator(color: Colors.white),
+                  SizedBox(height: 16),
+                  Text(
                     '等待其他参与者加入...',
                     style: TextStyle(color: Colors.white),
                   ),
@@ -305,17 +314,20 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ),
             )
           : GridView.builder(
+              // 禁用滚动，避免布局移动
+              physics: const NeverScrollableScrollPhysics(),
               padding: const EdgeInsets.all(8),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: _remoteRenderers.length == 1 ? 1 : 2,
+                // 固定为 2 列，避免动态变化导致布局移动
+                crossAxisCount: 2,
                 childAspectRatio: 16 / 9,
                 crossAxisSpacing: 8,
                 mainAxisSpacing: 8,
               ),
-              itemCount: _remoteRenderers.length + 1, // +1 for local video
+              itemCount: totalVideos,
               itemBuilder: (context, index) {
-                if (index == 0) {
-                  // 本地视频
+                // 如果有本地流，第一个显示本地视频
+                if (hasLocalStream && index == 0) {
                   return Stack(
                     children: [
                       RTCVideoView(_localRenderer, mirror: true),
@@ -340,8 +352,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
                     ],
                   );
                 } else {
-                  // 远程视频
-                  return RTCVideoView(_remoteRenderers[index - 1]);
+                  // 远程视频（如果有本地流，index 需要减 1）
+                  final remoteIndex = hasLocalStream ? index - 1 : index;
+                  if (remoteIndex >= 0 && remoteIndex < _remoteRenderers.length) {
+                    return RTCVideoView(_remoteRenderers[remoteIndex]);
+                  }
+                  // 如果索引超出范围，返回空容器（不应该发生）
+                  return Container();
                 }
               },
             ),
@@ -489,47 +506,56 @@ class _MeetingScreenState extends State<MeetingScreen> {
   }
 
   Widget _buildControlBar(MeetingProvider meetingProvider) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.grey.withValues(alpha: 0.2),
-                  spreadRadius: 1,
-                  blurRadius: 3,
+    // 使用 Consumer 只监听 isMuted 和 isVideoOn 的变化
+    return Consumer<MeetingProvider>(
+      builder: (context, provider, child) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.grey.withValues(alpha: 0.2),
+                spreadRadius: 1,
+                blurRadius: 3,
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              IconButton(
+                icon: Icon(provider.isMuted ? Icons.mic_off : Icons.mic),
+                onPressed: () {
+                  provider.toggleMute();
+                },
+                color: provider.isMuted ? Colors.red : Colors.blue,
+              ),
+              IconButton(
+                icon: Icon(provider.isVideoOn ? Icons.videocam : Icons.videocam_off),
+                onPressed: () {
+                  provider.toggleVideo();
+                },
+                color: provider.isVideoOn ? Colors.blue : Colors.red,
+              ),
+              IconButton(
+                icon: const Icon(Icons.switch_camera),
+                onPressed: () => provider.switchCamera(),
+              ),
+              const Spacer(),
+              ElevatedButton.icon(
+                onPressed: _leaveMeeting,
+                icon: const Icon(Icons.call_end),
+                label: const Text('离开会议'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
                 ),
-              ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          IconButton(
-            icon: Icon(meetingProvider.isMuted ? Icons.mic_off : Icons.mic),
-            onPressed: () => meetingProvider.toggleMute(),
-            color: meetingProvider.isMuted ? Colors.red : Colors.blue,
+              ),
+            ],
           ),
-          IconButton(
-            icon: Icon(meetingProvider.isVideoOn ? Icons.videocam : Icons.videocam_off),
-            onPressed: () => meetingProvider.toggleVideo(),
-            color: meetingProvider.isVideoOn ? Colors.blue : Colors.red,
-          ),
-          IconButton(
-            icon: const Icon(Icons.switch_camera),
-            onPressed: () => meetingProvider.switchCamera(),
-          ),
-          const Spacer(),
-          ElevatedButton.icon(
-            onPressed: _leaveMeeting,
-            icon: const Icon(Icons.call_end),
-            label: const Text('离开会议'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 

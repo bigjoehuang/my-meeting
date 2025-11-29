@@ -41,6 +41,10 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
     } else if (mounted && context.mounted) {
+      // 在控制台输出错误信息
+      debugPrint('登录失败，显示错误提示');
+      debugPrint('错误信息: ${authProvider.error ?? '登录失败'}');
+      
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(authProvider.error ?? '登录失败'),
