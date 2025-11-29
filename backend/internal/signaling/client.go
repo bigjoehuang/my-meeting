@@ -148,7 +148,7 @@ func (c *Client) handleMessage(message *Message) {
 	}
 }
 
-// handleChatMessage handles chat messages: saves to database and broadcasts
+// handleChatMessage handles chat messages: broadcasts immediately, saves to database asynchronously
 func (c *Client) handleChatMessage(message *Message) {
 	// Extract content from message
 	content, ok := message.Data["content"].(string)
@@ -162,32 +162,42 @@ func (c *Client) handleChatMessage(message *Message) {
 		messageType = msgType
 	}
 	
-	// Save message to database (if chatService and meetingService are available)
-	if c.hub.chatService != nil && c.hub.meetingService != nil {
-		// Get meeting by UUID to get numeric ID
-		meeting, err := c.hub.meetingService.GetMeetingByMeetingID(c.MeetingID)
-		if err == nil && meeting != nil {
-			// Save message to database
-			savedMessage, err := c.hub.chatService.SendMessage(meeting.ID, c.UserID, messageType, content)
-			if err == nil && savedMessage != nil {
-				// Add database ID and timestamp to message data for clients
-				if message.Data == nil {
-					message.Data = make(map[string]interface{})
-				}
-				message.Data["id"] = savedMessage.ID
-				message.Data["sent_at"] = savedMessage.SentAt.Format("2006-01-02T15:04:05Z07:00")
-				log.Printf("Saved chat message to database: ID=%d, MeetingID=%d, UserID=%d", 
-					savedMessage.ID, meeting.ID, c.UserID)
-			} else {
-				log.Printf("Failed to save chat message to database: %v", err)
-			}
-		} else {
-			log.Printf("Failed to get meeting by UUID %s: %v", c.MeetingID, err)
-		}
+	// 先立即广播消息，保证实时性
+	// 添加临时 ID 和时间戳（如果还没有）
+	if message.Data == nil {
+		message.Data = make(map[string]interface{})
+	}
+	if _, exists := message.Data["id"]; !exists {
+		message.Data["id"] = time.Now().UnixNano() // 临时 ID
+	}
+	if _, exists := message.Data["sent_at"]; !exists {
+		message.Data["sent_at"] = time.Now().Format("2006-01-02T15:04:05Z07:00")
 	}
 	
-	// Broadcast the message (with database ID if saved)
+	// 立即广播消息（不等待数据库保存）
 	c.hub.broadcast <- message
+	
+	// 异步保存到数据库（不阻塞消息广播）
+	go func() {
+		if c.hub.chatService != nil && c.hub.meetingService != nil {
+			// Get meeting by UUID to get numeric ID
+			meeting, err := c.hub.meetingService.GetMeetingByMeetingID(c.MeetingID)
+			if err == nil && meeting != nil {
+				// Save message to database
+				savedMessage, err := c.hub.chatService.SendMessage(meeting.ID, c.UserID, messageType, content)
+				if err == nil && savedMessage != nil {
+					log.Printf("Saved chat message to database: ID=%d, MeetingID=%d, UserID=%d", 
+						savedMessage.ID, meeting.ID, c.UserID)
+					// 可选：发送更新消息，包含数据库 ID（如果需要）
+					// 但为了实时性，我们不再发送更新消息
+				} else {
+					log.Printf("Failed to save chat message to database: %v", err)
+				}
+			} else {
+				log.Printf("Failed to get meeting by UUID %s: %v", c.MeetingID, err)
+			}
+		}
+	}()
 }
 
 // handleOffer 处理客户端发送的 WebRTC offer（提议）

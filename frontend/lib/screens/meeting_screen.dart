@@ -204,58 +204,72 @@ class _MeetingScreenState extends State<MeetingScreen> {
     _messageSubscription = signalingService.messageStream.listen((message) {
       if (message.type == SignalingMessageType.chat) {
         // 立即处理消息，无延迟，保证实时性
+        // 不使用 postFrameCallback，直接更新，减少延迟
         if (mounted) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              setState(() {
-                _messages.add(ChatMessage(
-                  id: message.data['id'] as int? ?? DateTime.now().millisecondsSinceEpoch,
-                  meetingId: widget.meeting.id,
-                  senderUserId: int.tryParse(message.from) ?? 0,
-                  messageType: message.data['message_type'] ?? 'text',
-                  content: message.data['content'] ?? '',
-                  sentAt: message.data['sent_at'] != null 
-                      ? DateTime.parse(message.data['sent_at'] as String)
-                      : DateTime.now(),
-                ));
-              });
-              // 检查滚动位置后再决定是否滚动
-              _checkScrollPosition();
-              if (_isScrolledToBottom) {
-                _scrollToBottom();
-              }
+          final authProvider = Provider.of<AuthProvider>(context, listen: false);
+          final currentUserId = authProvider.currentUser?.id ?? 0;
+          final messageSenderId = int.tryParse(message.from) ?? 0;
+          final messageContent = message.data['content'] ?? '';
+          
+          // 如果是自己的消息，检查是否已经存在（避免重复）
+          if (messageSenderId == currentUserId) {
+            // 检查是否已经有相同内容的消息（最近1秒内）
+            final now = DateTime.now();
+            final recentMessage = _messages.where((m) {
+              return m.senderUserId == currentUserId &&
+                     m.content == messageContent &&
+                     (now.difference(m.sentAt).inSeconds < 2);
+            }).isNotEmpty;
+            
+            if (recentMessage) {
+              // 消息已存在，可能是自己发送的，不重复添加
+              return;
             }
+          }
+          
+          setState(() {
+            _messages.add(ChatMessage(
+              id: message.data['id'] as int? ?? DateTime.now().millisecondsSinceEpoch,
+              meetingId: widget.meeting.id,
+              senderUserId: messageSenderId,
+              messageType: message.data['message_type'] ?? 'text',
+              content: messageContent,
+              sentAt: message.data['sent_at'] != null 
+                  ? DateTime.parse(message.data['sent_at'] as String)
+                  : DateTime.now(),
+            ));
           });
+          // 检查滚动位置后再决定是否滚动
+          _checkScrollPosition();
+          if (_isScrolledToBottom) {
+            _scrollToBottom();
+          }
         }
       } else if (message.type == SignalingMessageType.join || message.type == SignalingMessageType.leave) {
-        // 处理系统消息（加入/离开）
+        // 处理系统消息（加入/离开）- 立即处理，无延迟
         if (mounted) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              String content;
-              if (message.type == SignalingMessageType.join) {
-                final username = message.data['nickname'] ?? message.data['username'] ?? '用户';
-                content = '$username 加入了会议';
-              } else {
-                final username = message.data['nickname'] ?? message.data['username'] ?? '用户';
-                content = '$username 离开了会议';
-              }
-              
-              setState(() {
-                _messages.add(ChatMessage(
-                  id: DateTime.now().millisecondsSinceEpoch,
-                  meetingId: widget.meeting.id,
-                  senderUserId: 0, // 系统消息
-                  messageType: 'system',
-                  content: content,
-                  sentAt: DateTime.now(),
-                ));
-              });
-              // 系统消息总是滚动到底部
-              _isScrolledToBottom = true;
-              _scrollToBottom();
-            }
+          String content;
+          if (message.type == SignalingMessageType.join) {
+            final username = message.data['nickname'] ?? message.data['username'] ?? '用户';
+            content = '$username 加入了会议';
+          } else {
+            final username = message.data['nickname'] ?? message.data['username'] ?? '用户';
+            content = '$username 离开了会议';
+          }
+          
+          setState(() {
+            _messages.add(ChatMessage(
+              id: DateTime.now().millisecondsSinceEpoch,
+              meetingId: widget.meeting.id,
+              senderUserId: 0, // 系统消息
+              messageType: 'system',
+              content: content,
+              sentAt: DateTime.now(),
+            ));
           });
+          // 系统消息总是滚动到底部
+          _isScrolledToBottom = true;
+          _scrollToBottom();
         }
       }
     });
@@ -1133,13 +1147,37 @@ class _MeetingScreenState extends State<MeetingScreen> {
                               style: const TextStyle(color: Colors.white),
                             ),
                           ),
-                          title: Text(
-                            participant.nickname.isNotEmpty
-                                ? participant.nickname
-                                : participant.username.isNotEmpty
-                                    ? participant.username
-                                    : '用户 ${participant.userId}',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  participant.nickname.isNotEmpty
+                                      ? participant.nickname
+                                      : participant.username.isNotEmpty
+                                          ? participant.username
+                                          : '用户 ${participant.userId}',
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              if (participant.isHost) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: const Text(
+                                    '主持人',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                           subtitle: Text(
                             participant.username.isNotEmpty

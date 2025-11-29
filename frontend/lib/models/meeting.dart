@@ -108,12 +108,14 @@ class Participant {
   final int userId;
   final String username;
   final String nickname;
+  final String role; // 角色：host（主持人）或 participant（参与者）
   final DateTime joinedAt;
 
   Participant({
     required this.userId,
     required this.username,
     required this.nickname,
+    required this.role,
     required this.joinedAt,
   });
 
@@ -122,9 +124,13 @@ class Participant {
       userId: json['user_id'] as int,
       username: json['username'] as String,
       nickname: json['nickname'] as String,
+      role: json['role'] as String? ?? 'participant', // 默认为参与者
       // 后端返回的是 join_time，不是 joined_at
       joinedAt: DateTime.parse(json['join_time'] as String),
     );
   }
+  
+  /// 是否是主持人
+  bool get isHost => role == 'host';
 }
 

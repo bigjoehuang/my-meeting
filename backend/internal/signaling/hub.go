@@ -179,7 +179,9 @@ func (h *Hub) broadcastMessage(message *Message) {
 			continue
 		}
 
-		// Don't send message back to sender
+		// 对于聊天消息，不发送给发送者自己（避免重复）
+		// 发送者已经在发送时本地添加了消息
+		// 其他类型的消息（如状态更新）也不发送回发送者
 		if client.UserIDStr == message.From {
 			continue
 		}

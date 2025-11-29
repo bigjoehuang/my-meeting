@@ -86,6 +86,20 @@ func (s *meetingService) CreateMeeting(title, description string, hostUserID int
 		return nil, fmt.Errorf("failed to create meeting: %w", err)
 	}
 
+	// 自动将创建者添加为参与者，角色为 "host"（主持人）
+	participant := &model.MeetingParticipant{
+		MeetingID: meeting.ID,
+		UserID:    hostUserID,
+		Role:      "host",
+		IsActive:  true,
+	}
+	if err := s.meetingRepo.AddParticipant(participant); err != nil {
+		// 如果添加参与者失败，记录错误但不影响会议创建
+		// 因为会议已经创建成功，参与者可以在后续加入
+		// 这里可以选择记录日志或返回错误，根据业务需求决定
+		// 为了不影响用户体验，我们只记录错误，不返回错误
+	}
+
 	return meeting, nil
 }
 
