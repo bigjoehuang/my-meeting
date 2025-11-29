@@ -105,28 +105,16 @@ class MeetingProvider with ChangeNotifier {
     }
   }
 
-  /// 加入会议
-  Future<bool> joinMeeting(int meetingId, String inviteCode) async {
+  /// 加入会议（只需要邀请码）
+  Future<bool> joinMeeting(String inviteCode) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
-      // 先通过 API 加入会议
-      await _apiService.joinMeeting(meetingId, inviteCode);
-
-      // 获取会议信息
-      final meeting = await _apiService.getMeeting(meetingId);
+      // 通过 API 加入会议（只需要邀请码）
+      final meeting = await _apiService.joinMeeting(inviteCode);
       _currentMeeting = meeting;
-      
-      // 尝试获取或创建邀请码（如果还没有）
-      if (_currentInvitation == null) {
-        try {
-          _currentInvitation = await _apiService.createInvitation(meeting.id);
-        } catch (e) {
-          print('创建邀请码失败: $e');
-        }
-      }
 
       // 连接到信令服务器
       await _signalingService.connect(meeting.meetingId);
@@ -213,5 +201,31 @@ class MeetingProvider with ChangeNotifier {
 
   bool get isMuted => _webrtcService.isMuted;
   bool get isVideoOn => _webrtcService.isVideoOn;
+
+  /// 获取参与者列表
+  Future<void> loadParticipants() async {
+    if (_currentMeeting == null) {
+      return;
+    }
+
+    try {
+      _participants = await _apiService.getParticipants(_currentMeeting!.id);
+      notifyListeners();
+    } catch (e) {
+      print('获取参与者列表失败: $e');
+      // 不显示错误，静默失败
+    }
+  }
+
+  /// 刷新参与者列表（定期调用）
+  void startParticipantsRefresh() {
+    // 每5秒刷新一次参与者列表
+    Future.delayed(const Duration(seconds: 5), () {
+      if (_isInMeeting && _currentMeeting != null) {
+        loadParticipants();
+        startParticipantsRefresh(); // 继续刷新
+      }
+    });
+  }
 }
 

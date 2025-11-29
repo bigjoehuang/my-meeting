@@ -23,6 +23,7 @@ type MeetingService interface {
 	GetInvitationByCode(code string) (*model.Invitation, error)
 	ValidateInvitation(code string) (*model.Invitation, error)
 	RevokeInvitation(code string) error
+	IncrementInviteUsage(code string) error
 
 	JoinMeeting(meetingID int64, userID int64, role string) (*model.MeetingParticipant, error)
 	LeaveMeeting(participantID int64) error
@@ -218,6 +219,11 @@ func (s *meetingService) RevokeInvitation(code string) error {
 	return s.meetingRepo.UpdateInvitation(invitation)
 }
 
+// IncrementInviteUsage increments the usage count of an invitation
+func (s *meetingService) IncrementInviteUsage(code string) error {
+	return s.meetingRepo.IncrementInviteUsage(code)
+}
+
 // JoinMeeting adds a user to a meeting
 func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string) (*model.MeetingParticipant, error) {
 	meeting, err := s.GetMeetingByID(meetingID)
@@ -287,6 +293,11 @@ func (s *meetingService) GetMeetingParticipants(meetingID int64) ([]*model.Meeti
 	}
 
 	return participants, nil
+}
+
+// GetUserByID retrieves a user by ID (helper method for handlers)
+func (s *meetingService) GetUserByID(userID int64) (*model.User, error) {
+	return s.userRepo.GetByID(userID)
 }
 
 // GetParticipantByID retrieves a participant by ID

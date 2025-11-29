@@ -11,7 +11,7 @@ class ApiConfig {
   static const String userProfileEndpoint = '/users';
   static const String meetingsEndpoint = '/meetings';
   static const String invitationsEndpoint = '/meetings/{id}/invitations';
-  static const String joinEndpoint = '/meetings/{id}/join';
+  static const String joinEndpoint = '/meetings/join';
   static const String participantsEndpoint = '/meetings/{id}/participants';
   static const String messagesEndpoint = '/meetings/{id}/messages';
   static const String recordingsEndpoint = '/meetings/{id}/recordings';

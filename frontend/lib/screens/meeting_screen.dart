@@ -24,6 +24,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _messageScrollController = ScrollController();
   bool _showChat = false;
+  bool _showParticipants = false;
 
   @override
   void initState() {
@@ -31,6 +32,14 @@ class _MeetingScreenState extends State<MeetingScreen> {
     _initRenderers();
     _setupListeners();
     _loadMessages();
+    _loadParticipants();
+  }
+
+  Future<void> _loadParticipants() async {
+    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    await meetingProvider.loadParticipants();
+    // 开始定期刷新参与者列表
+    meetingProvider.startParticipantsRefresh();
   }
 
   Future<void> _initRenderers() async {
@@ -180,6 +189,15 @@ class _MeetingScreenState extends State<MeetingScreen> {
             onPressed: () => _showMeetingInfo(context, meetingProvider),
           ),
           IconButton(
+            icon: Icon(_showParticipants ? Icons.people : Icons.people_outline),
+            tooltip: _showParticipants ? '隐藏参与者' : '显示参与者',
+            onPressed: () {
+              setState(() {
+                _showParticipants = !_showParticipants;
+              });
+            },
+          ),
+          IconButton(
             icon: Icon(_showChat ? Icons.chat_bubble : Icons.chat_bubble_outline),
             tooltip: _showChat ? '隐藏聊天' : '显示聊天',
             onPressed: () {
@@ -194,9 +212,15 @@ class _MeetingScreenState extends State<MeetingScreen> {
         children: [
           // 视频区域
           Expanded(
-            flex: _showChat ? 2 : 1,
+            flex: (_showChat || _showParticipants) ? 2 : 1,
             child: _buildVideoArea(meetingProvider),
           ),
+          // 参与者列表
+          if (_showParticipants)
+            SizedBox(
+              width: 250,
+              child: _buildParticipantsArea(meetingProvider),
+            ),
           // 聊天区域
           if (_showChat)
             SizedBox(
@@ -456,22 +480,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildInfoRow(
-                context,
-                label: '会议ID (数字)',
-                value: meeting.id.toString(),
-                icon: Icons.numbers,
-                helpText: '用于 API 调用',
-              ),
-              const SizedBox(height: 16),
-              _buildInfoRow(
-                context,
-                label: '会议UUID',
-                value: meeting.meetingId,
-                icon: Icons.tag,
-                helpText: '用于显示和分享',
-              ),
-              const SizedBox(height: 16),
               if (invitation != null) ...[
                 _buildInfoRow(
                   context,
@@ -516,33 +524,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
               const Divider(),
               const SizedBox(height: 8),
               Text(
-                '提示：',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey[700],
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '• 数字 ID 用于 API 调用和测试脚本',
+                '提示：将邀请码分享给其他人，他们只需要输入邀请码即可加入会议。',
                 style: TextStyle(
                   fontSize: 12,
                   color: Colors.grey[600],
-                ),
-              ),
-              Text(
-                '• UUID 用于显示和分享',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
-                ),
-              ),
-              Text(
-                '• 将会议ID和邀请码分享给其他人，他们可以使用这些信息加入会议',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
+                  fontStyle: FontStyle.italic,
                 ),
               ),
             ],
@@ -626,6 +612,87 @@ class _MeetingScreenState extends State<MeetingScreen> {
   String _formatDateTime(DateTime dateTime) {
     return '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')} '
         '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// 构建参与者列表区域
+  Widget _buildParticipantsArea(MeetingProvider meetingProvider) {
+    final participants = meetingProvider.participants;
+
+    return Container(
+      color: Colors.grey[100],
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            color: Colors.blue,
+            child: Row(
+              children: [
+                const Icon(Icons.people, color: Colors.white),
+                const SizedBox(width: 8),
+                Text(
+                  '参与者 (${participants.length})',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: participants.isEmpty
+                ? const Center(
+                    child: Text(
+                      '暂无参与者',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(8),
+                    itemCount: participants.length,
+                    itemBuilder: (context, index) {
+                      final participant = participants[index];
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: Colors.blue,
+                            child: Text(
+                              participant.nickname.isNotEmpty
+                                  ? participant.nickname[0].toUpperCase()
+                                  : participant.username.isNotEmpty
+                                      ? participant.username[0].toUpperCase()
+                                      : '?',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                          title: Text(
+                            participant.nickname.isNotEmpty
+                                ? participant.nickname
+                                : participant.username.isNotEmpty
+                                    ? participant.username
+                                    : '用户 ${participant.userId}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            participant.username.isNotEmpty
+                                ? '@${participant.username}'
+                                : '用户ID: ${participant.userId}',
+                            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          ),
+                          trailing: Text(
+                            _formatTime(participant.joinedAt),
+                            style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -13,12 +13,10 @@ class JoinMeetingScreen extends StatefulWidget {
 
 class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _meetingIdController = TextEditingController();
   final _inviteCodeController = TextEditingController();
 
   @override
   void dispose() {
-    _meetingIdController.dispose();
     _inviteCodeController.dispose();
     super.dispose();
   }
@@ -29,20 +27,8 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
     }
 
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-    final meetingId = int.tryParse(_meetingIdController.text.trim());
-    
-    if (meetingId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请输入有效的会议ID'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
 
     final success = await meetingProvider.joinMeeting(
-      meetingId,
       _inviteCodeController.text.trim(),
     );
 
@@ -95,26 +81,6 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 32),
-                  TextFormField(
-                    controller: _meetingIdController,
-                    decoration: const InputDecoration(
-                      labelText: '会议ID',
-                      prefixIcon: Icon(Icons.numbers),
-                      border: OutlineInputBorder(),
-                      hintText: '请输入会议ID（数字）',
-                    ),
-                    keyboardType: TextInputType.number,
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入会议ID';
-                      }
-                      if (int.tryParse(value) == null) {
-                        return '请输入有效的数字ID';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
                   TextFormField(
                     controller: _inviteCodeController,
                     decoration: const InputDecoration(

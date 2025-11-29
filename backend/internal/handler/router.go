@@ -53,9 +53,9 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 		meetingGroup := apiV1Auth.Group("/meetings")
 		{
 			meetingGroup.POST("", meetingHandler.CreateMeeting)
+			meetingGroup.POST("/join", meetingHandler.JoinMeeting) // Must be before /:id routes
 			meetingGroup.GET("/:id", meetingHandler.GetMeeting)
 			meetingGroup.POST("/:id/invitations", meetingHandler.CreateInvitation)
-			meetingGroup.POST("/:id/join", meetingHandler.JoinMeeting)
 			meetingGroup.GET("/:id/participants", meetingHandler.GetMeetingParticipants)
 			meetingGroup.GET("/:id/recordings", recordingHandler.GetRecordings)
 			meetingGroup.GET("/:id/recordings/:recordingId", recordingHandler.GetRecording)

@@ -129,17 +129,11 @@ func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 }
 
 // JoinMeeting adds user to a meeting using invitation code
+// Now only requires invite code, no meeting ID needed
 func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	userID := c.GetInt64("user_id")
 	if userID == 0 {
 		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
-		return
-	}
-
-	idStr := c.Param("id")
-	meetingID, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -152,26 +146,38 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 		return
 	}
 
+	// Validate invitation and get meeting ID from it
 	invitation, err := h.meetingService.ValidateInvitation(req.InviteCode)
 	if err != nil {
 		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid invitation code", err)
 		return
 	}
 
-	if invitation.MeetingID != meetingID {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invitation does not match meeting", nil)
+	// Get meeting information
+	meeting, err := h.meetingService.GetMeetingByID(invitation.MeetingID)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Meeting not found", err)
 		return
 	}
 
-	participant, err := h.meetingService.JoinMeeting(meetingID, userID, "participant")
+	// Join the meeting
+	participant, err := h.meetingService.JoinMeeting(invitation.MeetingID, userID, "participant")
 	if err != nil {
 		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to join meeting", err)
 		return
 	}
 
+	// Increment invitation usage count
+	if err := h.meetingService.IncrementInviteUsage(req.InviteCode); err != nil {
+		// Log error but don't fail the join operation
+		// The usage count increment is not critical for joining
+	}
+
 	middleware.SuccessResponse(c, http.StatusOK, "Joined meeting successfully", gin.H{
 		"participant_id": participant.ID,
 		"meeting_id":     participant.MeetingID,
+		"meeting_uuid":   meeting.MeetingID.String(),
+		"meeting_title":  meeting.Title,
 		"join_time":      participant.JoinTime,
 	})
 }
@@ -191,8 +197,33 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 		return
 	}
 
+	// Enrich participants with user information
+	participantList := make([]gin.H, 0, len(participants))
+	for _, p := range participants {
+		user, err := h.meetingService.GetUserByID(p.UserID)
+		if err != nil {
+			// If user not found, still include participant with minimal info
+			participantList = append(participantList, gin.H{
+				"user_id":  p.UserID,
+				"username": "",
+				"nickname": "",
+				"role":     p.Role,
+				"join_time": p.JoinTime,
+			})
+			continue
+		}
+
+		participantList = append(participantList, gin.H{
+			"user_id":   p.UserID,
+			"username":  user.Username,
+			"nickname":  user.Nickname,
+			"role":      p.Role,
+			"join_time": p.JoinTime,
+		})
+	}
+
 	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
-		"participants": participants,
-		"count":        len(participants),
+		"participants": participantList,
+		"count":        len(participantList),
 	})
 }

@@ -92,7 +92,8 @@ class ApiService {
         ApiConfig.meetingsEndpoint,
         data: request.toJson(),
       );
-      if (response.data['code'] == 200) {
+      // 后端可能返回 200 或 201 状态码
+      if (response.data['code'] == 200 || response.statusCode == 201 || response.statusCode == 200) {
         final data = response.data['data'];
         return Meeting(
           id: data['id'] as int,
@@ -147,18 +148,29 @@ class ApiService {
     }
   }
 
-  /// 加入会议
-  Future<void> joinMeeting(int meetingId, String inviteCode) async {
+  /// 加入会议（只需要邀请码）
+  Future<Meeting> joinMeeting(String inviteCode) async {
     try {
       final response = await _dio.post(
-        ApiConfig.joinEndpoint.replaceAll('{id}', meetingId.toString()),
+        ApiConfig.joinEndpoint,
         data: {
           'invite_code': inviteCode,
         },
       );
-      if (response.data['code'] != 200) {
-        throw Exception(response.data['message'] ?? '加入会议失败');
+      if (response.data['code'] == 200) {
+        final data = response.data['data'];
+        // 返回会议信息（从响应中获取）
+        return Meeting(
+          id: data['meeting_id'] as int,
+          meetingId: data['meeting_uuid'] as String,
+          title: data['meeting_title'] as String,
+          description: '',
+          hostUserId: 0, // 响应中没有提供
+          maxParticipants: 100,
+          createdAt: DateTime.now(),
+        );
       }
+      throw Exception(response.data['message'] ?? '加入会议失败');
     } catch (e) {
       throw Exception('加入会议失败: ${e.toString()}');
     }
