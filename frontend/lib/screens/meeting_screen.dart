@@ -200,32 +200,63 @@ class _MeetingScreenState extends State<MeetingScreen> {
     */
     debugPrint('⚠️ 远程流监听已屏蔽');
 
-    // 监听聊天消息和系统消息 - 保留，但优化更新频率
+    // 监听聊天消息和系统消息 - 实时接收，无延迟
     _messageSubscription = signalingService.messageStream.listen((message) {
       if (message.type == SignalingMessageType.chat) {
-        // 使用更长的延迟，批量处理消息更新，减少 setState 调用
-        Future.delayed(const Duration(milliseconds: 500), () {
-          if (mounted) {
-            // 使用 postFrameCallback 延迟更新，避免频繁重建
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                setState(() {
-                  _messages.add(ChatMessage(
-                    id: DateTime.now().millisecondsSinceEpoch,
-                    meetingId: widget.meeting.id,
-                    senderUserId: int.tryParse(message.from) ?? 0,
-                    messageType: message.data['message_type'] ?? 'text',
-                    content: message.data['content'] ?? '',
-                    sentAt: DateTime.now(),
-                  ));
-                });
-                // 检查滚动位置后再决定是否滚动
-                _checkScrollPosition();
+        // 立即处理消息，无延迟，保证实时性
+        if (mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() {
+                _messages.add(ChatMessage(
+                  id: message.data['id'] as int? ?? DateTime.now().millisecondsSinceEpoch,
+                  meetingId: widget.meeting.id,
+                  senderUserId: int.tryParse(message.from) ?? 0,
+                  messageType: message.data['message_type'] ?? 'text',
+                  content: message.data['content'] ?? '',
+                  sentAt: message.data['sent_at'] != null 
+                      ? DateTime.parse(message.data['sent_at'] as String)
+                      : DateTime.now(),
+                ));
+              });
+              // 检查滚动位置后再决定是否滚动
+              _checkScrollPosition();
+              if (_isScrolledToBottom) {
                 _scrollToBottom();
               }
-            });
-          }
-        });
+            }
+          });
+        }
+      } else if (message.type == SignalingMessageType.join || message.type == SignalingMessageType.leave) {
+        // 处理系统消息（加入/离开）
+        if (mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              String content;
+              if (message.type == SignalingMessageType.join) {
+                final username = message.data['nickname'] ?? message.data['username'] ?? '用户';
+                content = '$username 加入了会议';
+              } else {
+                final username = message.data['nickname'] ?? message.data['username'] ?? '用户';
+                content = '$username 离开了会议';
+              }
+              
+              setState(() {
+                _messages.add(ChatMessage(
+                  id: DateTime.now().millisecondsSinceEpoch,
+                  meetingId: widget.meeting.id,
+                  senderUserId: 0, // 系统消息
+                  messageType: 'system',
+                  content: content,
+                  sentAt: DateTime.now(),
+                ));
+              });
+              // 系统消息总是滚动到底部
+              _isScrolledToBottom = true;
+              _scrollToBottom();
+            }
+          });
+        }
       }
     });
     
@@ -404,6 +435,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     meetingProvider.stopParticipantsRefresh();
     
+    // 注意：dispose 时不离开会议，只清理 UI 资源
+    // 只有主动点击"离开会议"按钮时才真正离开
     _localRenderer.dispose();
     for (var renderer in _remoteRenderers) {
       renderer.dispose();
@@ -426,8 +459,18 @@ class _MeetingScreenState extends State<MeetingScreen> {
     //   _lastBuildTime = now;
     // }
 
-    return Scaffold(
-      appBar: _MeetingAppBar(
+    return PopScope(
+      // 拦截返回按钮，只返回不离开会议
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        // 只返回主界面，不离开会议
+        if (mounted && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        appBar: _MeetingAppBar(
         meetingTitle: widget.meeting.title,
         showParticipants: _showParticipants,
         showChat: _showChat,
@@ -488,9 +531,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
           },
         ),
       ),
-      // 使用 RepaintBoundary 隔离 bottomNavigationBar，避免频繁重绘
-      bottomNavigationBar: RepaintBoundary(
-        child: _buildControlBar(meetingProvider),
+        // 使用 RepaintBoundary 隔离 bottomNavigationBar，避免频繁重绘
+        bottomNavigationBar: RepaintBoundary(
+          child: _buildControlBar(meetingProvider),
+        ),
       ),
     );
   }
@@ -807,21 +851,55 @@ class _MeetingScreenState extends State<MeetingScreen> {
             children: [
               IconButton(
                 icon: Icon(provider.isMuted ? Icons.mic_off : Icons.mic),
-                onPressed: () {
-                  provider.toggleMute();
+                onPressed: () async {
+                  final wasMuted = provider.isMuted;
+                  await provider.toggleMute();
+                  // 显示 toast 提示（切换后的状态）
+                  if (mounted && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(wasMuted ? '麦克风已开启' : '麦克风已禁用'),
+                        duration: const Duration(seconds: 1),
+                        backgroundColor: wasMuted ? Colors.green : Colors.orange,
+                      ),
+                    );
+                  }
                 },
                 color: provider.isMuted ? Colors.red : Colors.blue,
               ),
               IconButton(
                 icon: Icon(provider.isVideoOn ? Icons.videocam : Icons.videocam_off),
-                onPressed: () {
-                  provider.toggleVideo();
+                onPressed: () async {
+                  final wasVideoOn = provider.isVideoOn;
+                  await provider.toggleVideo();
+                  // 显示 toast 提示（切换后的状态）
+                  if (mounted && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(wasVideoOn ? '摄像头已关闭' : '摄像头已开启'),
+                        duration: const Duration(seconds: 1),
+                        backgroundColor: wasVideoOn ? Colors.orange : Colors.green,
+                      ),
+                    );
+                  }
                 },
                 color: provider.isVideoOn ? Colors.blue : Colors.red,
               ),
               IconButton(
                 icon: const Icon(Icons.switch_camera),
-                onPressed: () => provider.switchCamera(),
+                onPressed: () async {
+                  await provider.switchCamera();
+                  // 显示 toast 提示
+                  if (mounted && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('已切换摄像头'),
+                        duration: Duration(seconds: 1),
+                        backgroundColor: Colors.blue,
+                      ),
+                    );
+                  }
+                },
               ),
               const Spacer(),
               ElevatedButton.icon(

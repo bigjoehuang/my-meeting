@@ -15,18 +15,7 @@ class HomeScreen extends StatelessWidget {
     final authProvider = Provider.of<AuthProvider>(context);
     final meetingProvider = Provider.of<MeetingProvider>(context);
 
-    // 如果正在会议中，直接跳转到会议界面
-    if (meetingProvider.isInMeeting && meetingProvider.currentMeeting != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(
-              builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
-            ),
-          );
-        }
-      });
-    }
+    // 不再自动跳转到会议界面，允许用户在主界面选择返回会议
 
     return Scaffold(
       appBar: AppBar(
@@ -87,6 +76,35 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 48),
+              // 如果正在会议中，显示返回会议按钮
+              if (meetingProvider.isInMeeting && meetingProvider.currentMeeting != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.video_call, size: 24),
+                    label: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        '返回会议: ${meetingProvider.currentMeeting!.title}',
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.all(16),
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(

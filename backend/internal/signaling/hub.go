@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"meeting-app/internal/sfu"
+	"meeting-app/internal/service"
 )
 
 // Hub maintains the set of active clients and broadcasts messages to clients
@@ -24,18 +25,26 @@ type Hub struct {
 	// SFU instance for WebRTC media handling
 	sfu *sfu.SFU
 
+	// Chat service for persisting messages
+	chatService service.ChatService
+
+	// Meeting service for looking up meeting by UUID
+	meetingService service.MeetingService
+
 	// Mutex for thread-safe access
 	mu sync.RWMutex
 }
 
 // NewHub creates a new Hub instance
-func NewHub() *Hub {
+func NewHub(chatService service.ChatService, meetingService service.MeetingService) *Hub {
 	return &Hub{
-		meetings:  make(map[string]map[*Client]bool),
-		broadcast: make(chan *Message),
-		register:  make(chan *Client),
-		unregister: make(chan *Client),
-		sfu:       sfu.NewSFU(),
+		meetings:      make(map[string]map[*Client]bool),
+		broadcast:     make(chan *Message),
+		register:      make(chan *Client),
+		unregister:    make(chan *Client),
+		sfu:           sfu.NewSFU(),
+		chatService:   chatService,
+		meetingService: meetingService,
 	}
 }
 
@@ -199,5 +208,32 @@ func (h *Hub) GetMeetingClients(meetingID string) []*Client {
 		result = append(result, client)
 	}
 	return result
+}
+
+// BroadcastSystemMessage broadcasts a system message to all clients in a meeting
+func (h *Hub) BroadcastSystemMessage(meetingUUID string, messageType string, data map[string]interface{}) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	clients, ok := h.meetings[meetingUUID]
+	if !ok {
+		return
+	}
+
+	message := &Message{
+		Type:      messageType,
+		From:      "server",
+		MeetingID: meetingUUID,
+		Data:      data,
+	}
+
+	for client := range clients {
+		select {
+		case client.send <- message:
+		default:
+			close(client.send)
+			delete(clients, client)
+		}
+	}
 }
 

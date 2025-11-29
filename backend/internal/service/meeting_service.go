@@ -24,6 +24,7 @@ type ParticipantInfo struct {
 type MeetingService interface {
 	CreateMeeting(title, description string, hostUserID int64, maxParticipants int, startTime time.Time) (*model.Meeting, error)
 	GetMeetingByID(id int64) (*model.Meeting, error)
+	GetMeetingByMeetingID(meetingID string) (*model.Meeting, error)
 	UpdateMeeting(id int64, title, description string) (*model.Meeting, error)
 	EndMeeting(id int64) error
 	DeleteMeeting(id int64) error
@@ -95,6 +96,23 @@ func (s *meetingService) GetMeetingByID(id int64) (*model.Meeting, error) {
 	}
 
 	meeting, err := s.meetingRepo.GetMeetingByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if meeting == nil {
+		return nil, ErrMeetingNotFound
+	}
+
+	return meeting, nil
+}
+
+// GetMeetingByMeetingID retrieves a meeting by meeting UUID
+func (s *meetingService) GetMeetingByMeetingID(meetingID string) (*model.Meeting, error) {
+	if meetingID == "" {
+		return nil, fmt.Errorf("invalid meeting id")
+	}
+
+	meeting, err := s.meetingRepo.GetMeetingByMeetingID(meetingID)
 	if err != nil {
 		return nil, err
 	}

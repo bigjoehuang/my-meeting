@@ -141,11 +141,53 @@ func (c *Client) handleMessage(message *Message) {
 		// Broadcast status changes
 		c.hub.broadcast <- message
 	case "chat":
-		// Broadcast chat messages
-		c.hub.broadcast <- message
+		// Save chat message to database and then broadcast
+		c.handleChatMessage(message)
 	default:
 		log.Printf("Unknown message type: %s", message.Type)
 	}
+}
+
+// handleChatMessage handles chat messages: saves to database and broadcasts
+func (c *Client) handleChatMessage(message *Message) {
+	// Extract content from message
+	content, ok := message.Data["content"].(string)
+	if !ok || content == "" {
+		log.Printf("Invalid chat message content")
+		return
+	}
+	
+	messageType := "text"
+	if msgType, ok := message.Data["message_type"].(string); ok {
+		messageType = msgType
+	}
+	
+	// Save message to database (if chatService and meetingService are available)
+	if c.hub.chatService != nil && c.hub.meetingService != nil {
+		// Get meeting by UUID to get numeric ID
+		meeting, err := c.hub.meetingService.GetMeetingByMeetingID(c.MeetingID)
+		if err == nil && meeting != nil {
+			// Save message to database
+			savedMessage, err := c.hub.chatService.SendMessage(meeting.ID, c.UserID, messageType, content)
+			if err == nil && savedMessage != nil {
+				// Add database ID and timestamp to message data for clients
+				if message.Data == nil {
+					message.Data = make(map[string]interface{})
+				}
+				message.Data["id"] = savedMessage.ID
+				message.Data["sent_at"] = savedMessage.SentAt.Format("2006-01-02T15:04:05Z07:00")
+				log.Printf("Saved chat message to database: ID=%d, MeetingID=%d, UserID=%d", 
+					savedMessage.ID, meeting.ID, c.UserID)
+			} else {
+				log.Printf("Failed to save chat message to database: %v", err)
+			}
+		} else {
+			log.Printf("Failed to get meeting by UUID %s: %v", c.MeetingID, err)
+		}
+	}
+	
+	// Broadcast the message (with database ID if saved)
+	c.hub.broadcast <- message
 }
 
 // handleOffer 处理客户端发送的 WebRTC offer（提议）

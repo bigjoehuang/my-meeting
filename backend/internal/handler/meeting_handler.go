@@ -10,6 +10,7 @@ import (
 
 	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
+	"meeting-app/internal/signaling"
 )
 
 // MeetingHandler handles meeting-related HTTP requests
@@ -17,14 +18,16 @@ type MeetingHandler struct {
 	meetingService service.MeetingService
 	chatService    service.ChatService
 	userService    service.UserService
+	signalingHub   *signaling.Hub
 }
 
 // NewMeetingHandler creates a new MeetingHandler instance
-func NewMeetingHandler(meetingService service.MeetingService, chatService service.ChatService, userService service.UserService) *MeetingHandler {
+func NewMeetingHandler(meetingService service.MeetingService, chatService service.ChatService, userService service.UserService, signalingHub *signaling.Hub) *MeetingHandler {
 	return &MeetingHandler{
 		meetingService: meetingService,
 		chatService:    chatService,
 		userService:    userService,
+		signalingHub:   signalingHub,
 	}
 }
 
@@ -180,7 +183,17 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 		if username == "" {
 			username = user.Username
 		}
+		// Save system message to database
 		_, _ = h.chatService.SendMessage(invitation.MeetingID, 0, "system", fmt.Sprintf("%s 加入了会议", username))
+		
+		// Broadcast system message via WebSocket
+		if h.signalingHub != nil {
+			h.signalingHub.BroadcastSystemMessage(meeting.MeetingID.String(), "join", map[string]interface{}{
+				"user_id":  strconv.FormatInt(userID, 10),
+				"username": user.Username,
+				"nickname": username,
+			})
+		}
 	}
 
 	// Increment invitation usage count
@@ -215,6 +228,13 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 		return
 	}
 
+	// Get meeting information for WebSocket broadcast
+	meeting, err := h.meetingService.GetMeetingByID(req.MeetingID)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Meeting not found", err)
+		return
+	}
+
 	// Get user information before leaving
 	user, err := h.userService.GetUserByID(userID)
 	if err == nil {
@@ -223,7 +243,17 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 		if username == "" {
 			username = user.Username
 		}
+		// Save system message to database
 		_, _ = h.chatService.SendMessage(req.MeetingID, 0, "system", fmt.Sprintf("%s 离开了会议", username))
+		
+		// Broadcast system message via WebSocket
+		if h.signalingHub != nil {
+			h.signalingHub.BroadcastSystemMessage(meeting.MeetingID.String(), "leave", map[string]interface{}{
+				"user_id":  strconv.FormatInt(userID, 10),
+				"username": user.Username,
+				"nickname": username,
+			})
+		}
 	}
 
 	// Leave the meeting

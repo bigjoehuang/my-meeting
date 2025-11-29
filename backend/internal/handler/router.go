@@ -18,13 +18,13 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 	router.Use(middleware.CORSMiddleware())        // CORS support
 	router.Use(middleware.ErrorHandlerMiddleware()) // Unified error handling
 
-	// Create signaling hub
-	signalingHub := signaling.NewHub()
+	// Create signaling hub with chat and meeting services
+	signalingHub := signaling.NewHub(services.ChatService, services.MeetingService)
 	go signalingHub.Run()
 
 	// Create handlers
 	userHandler := NewUserHandler(services.UserService)
-	meetingHandler := NewMeetingHandler(services.MeetingService, services.ChatService, services.UserService)
+	meetingHandler := NewMeetingHandler(services.MeetingService, services.ChatService, services.UserService, signalingHub)
 	chatHandler := NewChatHandler(services.ChatService)
 	recordingHandler := NewRecordingHandler(services.RecordingService)
 
