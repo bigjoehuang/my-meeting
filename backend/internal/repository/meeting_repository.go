@@ -25,6 +25,7 @@ type MeetingRepository interface {
 	AddParticipant(participant *model.MeetingParticipant) error
 	GetParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
 	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
+	GetActiveParticipantByUserID(userID int64) (*model.MeetingParticipant, error)
 	RemoveParticipant(id int64) error
 	UpdateParticipant(participant *model.MeetingParticipant) error
 }
@@ -352,6 +353,32 @@ func (r *meetingRepository) GetParticipantByID(id int64) (*model.MeetingParticip
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
+		return nil, err
+	}
+
+	return participant, nil
+}
+
+// GetActiveParticipantByUserID retrieves the active participant record for a user
+// Returns the participant if user is in an active meeting, nil if not in any meeting
+func (r *meetingRepository) GetActiveParticipantByUserID(userID int64) (*model.MeetingParticipant, error) {
+	query := `
+		SELECT mp.id, mp.meeting_id, mp.user_id, mp.join_time, mp.leave_time, mp.role, mp.is_active
+		FROM meeting_participants mp
+		INNER JOIN meetings m ON mp.meeting_id = m.id
+		WHERE mp.user_id = $1 AND mp.is_active = true AND m.is_active = true
+		ORDER BY mp.join_time DESC
+		LIMIT 1`
+
+	participant := &model.MeetingParticipant{}
+	err := r.db.QueryRow(query, userID).Scan(
+		&participant.ID, &participant.MeetingID, &participant.UserID,
+		&participant.JoinTime, &participant.LeaveTime, &participant.Role, &participant.IsActive)
+
+	if err == sql.ErrNoRows {
+		return nil, nil // User is not in any active meeting
+	}
+	if err != nil {
 		return nil, err
 	}
 

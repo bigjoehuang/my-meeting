@@ -60,6 +60,7 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 			meetingGroup.GET("/:id/participants", meetingHandler.GetMeetingParticipants)
 			meetingGroup.GET("/:id/recordings", recordingHandler.GetRecordings)
 			meetingGroup.GET("/:id/recordings/:recordingId", recordingHandler.GetRecording)
+			meetingGroup.GET("/user/active", meetingHandler.GetUserActiveMeeting)
 		}
 
 		// Chat routes (protected)

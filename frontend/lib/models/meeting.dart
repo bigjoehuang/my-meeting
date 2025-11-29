@@ -25,18 +25,20 @@ class Meeting {
   factory Meeting.fromJson(Map<String, dynamic> json) {
     return Meeting(
       id: json['id'] as int,
-      meetingId: json['meeting_id'] as String,
-      title: json['title'] as String,
-      description: json['description'] as String? ?? '',
+      meetingId: json['meeting_id']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
       hostUserId: json['host_user_id'] as int,
-      maxParticipants: json['max_participants'] as int? ?? 100,
-      startTime: json['start_time'] != null
+      maxParticipants: (json['max_participants'] as int?) ?? 100,
+      startTime: json['start_time'] != null && json['start_time'] is String
           ? DateTime.parse(json['start_time'] as String)
           : null,
-      endTime: json['end_time'] != null
+      endTime: json['end_time'] != null && json['end_time'] is String
           ? DateTime.parse(json['end_time'] as String)
           : null,
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: json['created_at'] != null && json['created_at'] is String
+          ? DateTime.parse(json['created_at'] as String)
+          : DateTime.now(), // 如果没有创建时间，使用当前时间
     );
   }
 

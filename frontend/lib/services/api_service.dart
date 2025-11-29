@@ -125,6 +125,28 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '创建会议失败');
     } catch (e) {
+      // 详细错误处理，提取后端返回的具体错误信息
+      if (e is DioException) {
+        debugPrint('创建会议 API 调用失败: $e');
+        debugPrint('  - 状态码: ${e.response?.statusCode}');
+        debugPrint('  - 响应数据: ${e.response?.data}');
+        
+        // 尝试提取后端返回的错误消息
+        if (e.response?.data != null) {
+          final errorData = e.response!.data;
+          if (errorData is Map<String, dynamic>) {
+            final message = errorData['message'] ?? errorData['error'] ?? '创建会议失败';
+            final error = errorData['error'];
+            // 如果后端返回了详细的错误信息，使用它
+            if (error != null && error.toString().contains('user is already in another meeting')) {
+              throw Exception('您已在其他会议中，请先离开当前会议后再创建新会议');
+            }
+            throw Exception('$message${error != null ? '\n\n错误详情: $error' : ''}');
+          }
+        }
+        // 如果没有详细的错误信息，使用 DioException 的默认消息
+        throw Exception('创建会议失败: ${e.message ?? e.toString()}');
+      }
       throw Exception('创建会议失败: ${e.toString()}');
     }
   }
@@ -191,6 +213,40 @@ class ApiService {
       throw Exception(response.data['message'] ?? '加入会议失败');
     } catch (e) {
       throw Exception('加入会议失败: ${e.toString()}');
+    }
+  }
+
+  /// 获取用户当前所在的活跃会议
+  Future<Meeting?> getUserActiveMeeting() async {
+    try {
+      final response = await _dio.get(ApiConfig.userActiveMeetingEndpoint);
+      if (response.data['code'] == 200) {
+        final data = response.data['data'];
+        if (data == null || data is! Map<String, dynamic>) {
+          return null; // 用户不在任何会议中
+        }
+        try {
+          return Meeting.fromJson(data);
+        } catch (e) {
+          debugPrint('解析会议数据失败: $e, data: $data');
+          return null;
+        }
+      }
+      return null;
+    } catch (e) {
+      // 如果返回 200 但 data 为 null，表示用户不在任何会议中
+      if (e is DioException) {
+        if (e.response?.statusCode == 200) {
+          return null;
+        }
+        // 如果是 404 或其他错误，也返回 null（用户不在任何会议中）
+        if (e.response?.statusCode == 404 || e.response?.statusCode == 400) {
+          return null;
+        }
+      }
+      debugPrint('获取用户当前会议失败: $e');
+      // 不抛出异常，返回 null 表示用户不在任何会议中
+      return null;
     }
   }
 

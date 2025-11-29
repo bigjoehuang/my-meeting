@@ -134,14 +134,37 @@ func (h *Hub) unregisterClient(client *Client) {
 			delete(clients, client)
 			close(client.send)
 
-			// Send leave notification to other clients
+			// Send leave notification to other clients with complete user information
 			leaveMessage := &Message{
 				Type:      "leave",
 				From:      "server",
 				MeetingID: client.MeetingID,
 				Data: map[string]interface{}{
-					"user_id": client.UserIDStr,
+					"user_id":  client.UserIDStr,
+					"username": client.Username,
+					"nickname": client.Username, // Use username as nickname if not available
 				},
+			}
+
+			// Try to get user information from database for more accurate nickname
+			if h.meetingService != nil {
+				meeting, err := h.meetingService.GetMeetingByMeetingID(client.MeetingID)
+				if err == nil && meeting != nil {
+					participants, err := h.meetingService.GetMeetingParticipantsWithUsers(meeting.ID)
+					if err == nil {
+						for _, p := range participants {
+							if p.UserID == client.UserID {
+								if p.Nickname != "" {
+									leaveMessage.Data["nickname"] = p.Nickname
+								}
+								if p.Username != "" {
+									leaveMessage.Data["username"] = p.Username
+								}
+								break
+							}
+						}
+					}
+				}
 			}
 
 			for c := range clients {

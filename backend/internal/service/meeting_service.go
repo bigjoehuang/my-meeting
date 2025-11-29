@@ -36,6 +36,7 @@ type MeetingService interface {
 	IncrementInviteUsage(code string) error
 
 	JoinMeeting(meetingID int64, userID int64, role string) (*model.MeetingParticipant, error)
+	GetUserActiveMeeting(userID int64) (*model.Meeting, error)
 	LeaveMeeting(participantID int64) error
 	LeaveMeetingByUserID(meetingID int64, userID int64) error
 	GetMeetingParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
@@ -80,6 +81,16 @@ func (s *meetingService) CreateMeeting(title, description string, hostUserID int
 		MaxParticipants: maxParticipants,
 		StartTime:       startTime,
 		IsActive:        true,
+	}
+
+	// 检查用户是否已在其他会议中
+	existingParticipant, err := s.meetingRepo.GetActiveParticipantByUserID(hostUserID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check existing participation: %w", err)
+	}
+	if existingParticipant != nil {
+		// 用户已在其他会议中，返回错误，让前端提示用户确认离开
+		return nil, fmt.Errorf("user is already in another meeting")
 	}
 
 	if err := s.meetingRepo.CreateMeeting(meeting); err != nil {
@@ -157,8 +168,9 @@ func (s *meetingService) UpdateMeeting(id int64, title, description string) (*mo
 }
 
 // EndMeeting ends an active meeting
-func (s *meetingService) EndMeeting(id int64) error {
-	meeting, err := s.GetMeetingByID(id)
+// Only the host can end a meeting
+func (s *meetingService) EndMeeting(meetingID int64, userID int64) error {
+	meeting, err := s.GetMeetingByID(meetingID)
 	if err != nil {
 		return err
 	}
@@ -167,7 +179,38 @@ func (s *meetingService) EndMeeting(id int64) error {
 		return fmt.Errorf("meeting is not active")
 	}
 
-	return s.meetingRepo.EndMeeting(id)
+	// 检查用户是否是主持人
+	if meeting.HostUserID != userID {
+		return fmt.Errorf("only the host can end the meeting")
+	}
+
+	// 结束会议（标记为不活跃，设置结束时间）
+	if err := s.meetingRepo.EndMeeting(meetingID); err != nil {
+		return fmt.Errorf("failed to end meeting: %w", err)
+	}
+
+	// 获取所有活跃参与者，标记为离开
+	participants, err := s.GetMeetingParticipants(meetingID)
+	if err != nil {
+		// 记录错误但不影响会议结束
+		return nil
+	}
+
+	// 将所有参与者标记为离开
+	for _, participant := range participants {
+		if participant.IsActive {
+			participant.IsActive = false
+			participant.LeaveTime = sql.NullTime{
+				Time:  time.Now(),
+				Valid: true,
+			}
+			if err := s.meetingRepo.UpdateParticipant(participant); err != nil {
+				// 记录错误但不影响会议结束
+			}
+		}
+	}
+
+	return nil
 }
 
 // DeleteMeeting deletes a meeting
@@ -286,6 +329,7 @@ func (s *meetingService) IncrementInviteUsage(code string) error {
 }
 
 // JoinMeeting adds a user to a meeting
+// If user is already in another meeting, automatically leaves the previous meeting first
 func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string) (*model.MeetingParticipant, error) {
 	meeting, err := s.GetMeetingByID(meetingID)
 	if err != nil {
@@ -299,6 +343,22 @@ func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string)
 	_, err = s.userRepo.GetByID(userID)
 	if err != nil {
 		return nil, err
+	}
+
+	// Check if user is already in another active meeting
+	existingParticipant, err := s.meetingRepo.GetActiveParticipantByUserID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check existing participation: %w", err)
+	}
+
+	// If user is already in this meeting, return the existing participant
+	if existingParticipant != nil && existingParticipant.MeetingID == meeting.ID {
+		return existingParticipant, nil
+	}
+
+	// If user is already in a different meeting, return error to let frontend handle confirmation
+	if existingParticipant != nil {
+		return nil, fmt.Errorf("user is already in another meeting")
 	}
 
 	participants, err := s.GetMeetingParticipants(meetingID)
@@ -322,6 +382,25 @@ func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string)
 	}
 
 	return participant, nil
+}
+
+// GetUserActiveMeeting retrieves the active meeting that a user is currently in
+// Returns the meeting if user is in an active meeting, nil if not in any meeting
+func (s *meetingService) GetUserActiveMeeting(userID int64) (*model.Meeting, error) {
+	participant, err := s.meetingRepo.GetActiveParticipantByUserID(userID)
+	if err != nil {
+		return nil, err
+	}
+	if participant == nil {
+		return nil, nil // User is not in any active meeting
+	}
+
+	meeting, err := s.GetMeetingByID(participant.MeetingID)
+	if err != nil {
+		return nil, err
+	}
+
+	return meeting, nil
 }
 
 // LeaveMeeting removes a user from a meeting

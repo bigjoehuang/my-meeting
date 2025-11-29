@@ -97,6 +97,9 @@ class MeetingProvider with ChangeNotifier {
       // 创建并发送 offer
       await _webrtcService.createOffer();
       
+      // 立即拉取最新的在线用户列表
+      await loadParticipants();
+      
       _isInMeeting = true;
       notifyListeners();
       return true;
@@ -138,6 +141,9 @@ class MeetingProvider with ChangeNotifier {
 
       // 创建并发送 offer
       await _webrtcService.createOffer();
+      
+      // 立即拉取最新的在线用户列表
+      await loadParticipants();
 
       _isInMeeting = true;
       _isLoading = false;
@@ -252,8 +258,9 @@ class MeetingProvider with ChangeNotifier {
   }
 
   void _refreshParticipantsIfNeeded() {
-    // 每60秒刷新一次参与者列表（仅在需要时），大幅减少频繁刷新
-    Future.delayed(const Duration(seconds: 60), () {
+    // 每30秒刷新一次参与者列表（仅在需要时），确保实时性
+    // 减少到30秒，因为 WebSocket 断开时也会刷新，所以定期刷新可以稍微频繁一些
+    Future.delayed(const Duration(seconds: 30), () {
       if (_isInMeeting && _currentMeeting != null && _shouldRefreshParticipants) {
         loadParticipants();
         _refreshParticipantsIfNeeded(); // 继续检查

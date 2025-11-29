@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/meeting_provider.dart';
 import 'meeting_screen.dart';
@@ -28,6 +29,48 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
 
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
 
+    // 检查用户是否已在其他会议中
+    final existingMeeting = await meetingProvider.apiService.getUserActiveMeeting();
+    if (existingMeeting != null && mounted && context.mounted) {
+      // 显示确认对话框
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('确认离开会议'),
+          content: Text('您当前正在会议"${existingMeeting.title}"中。\n\n加入新会议将离开当前会议，是否继续？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('确认离开', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true || !mounted || !context.mounted) {
+        return; // 用户取消
+      }
+
+      // 用户确认离开，先离开之前的会议
+      try {
+        await meetingProvider.apiService.leaveMeeting(existingMeeting.id);
+      } catch (e) {
+        if (mounted && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('离开之前的会议失败: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+    }
+
     final success = await meetingProvider.joinMeeting(
       _inviteCodeController.text.trim(),
     );
@@ -39,10 +82,49 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
         ),
       );
     } else if (mounted && context.mounted) {
+      final error = meetingProvider.error ?? '加入会议失败';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(meetingProvider.error ?? '加入会议失败'),
+          content: Text(error),
           backgroundColor: Colors.red,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: '查看详情',
+            textColor: Colors.white,
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('错误详情'),
+                  content: SingleChildScrollView(
+                    child: SelectableText(
+                      error,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  actions: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('复制'),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: error));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('错误信息已复制到剪贴板'),
+                            duration: Duration(seconds: 1),
+                          ),
+                        );
+                      },
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('关闭'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       );
     }

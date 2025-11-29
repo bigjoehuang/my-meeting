@@ -288,3 +288,32 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 		"count":        len(participants),
 	})
 }
+
+// GetUserActiveMeeting retrieves the active meeting that the current user is in
+func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
+	userID := c.GetInt64("user_id")
+	if userID == 0 {
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+		return
+	}
+
+	meeting, err := h.meetingService.GetUserActiveMeeting(userID)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusInternalServerError, "Failed to get user active meeting", err)
+		return
+	}
+
+	if meeting == nil {
+		middleware.SuccessResponse(c, http.StatusOK, "User is not in any active meeting", nil)
+		return
+	}
+
+	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
+		"id":           meeting.ID,
+		"meeting_id":   meeting.MeetingID.String(),
+		"title":        meeting.Title,
+		"description":  meeting.Description,
+		"host_user_id": meeting.HostUserID,
+		"is_active":    meeting.IsActive,
+	})
+}

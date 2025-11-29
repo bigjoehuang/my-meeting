@@ -24,5 +24,6 @@ class ApiConfig {
   static const String participantsEndpoint = '/meetings/{id}/participants';
   static const String messagesEndpoint = '/meetings/{id}/messages';
   static const String recordingsEndpoint = '/meetings/{id}/recordings';
+  static const String userActiveMeetingEndpoint = '/meetings/user/active';
 }
 

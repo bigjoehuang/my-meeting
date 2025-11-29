@@ -36,6 +36,7 @@ class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String meetingTitle;
   final bool showParticipants;
   final bool showChat;
+  final int unreadMessageCount;
   final VoidCallback onToggleParticipants;
   final VoidCallback onToggleChat;
   final VoidCallback onShowInfo;
@@ -44,6 +45,7 @@ class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.meetingTitle,
     required this.showParticipants,
     required this.showChat,
+    required this.unreadMessageCount,
     required this.onToggleParticipants,
     required this.onToggleChat,
     required this.onShowInfo,
@@ -64,10 +66,41 @@ class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
         //   icon: Icon(showParticipants ? Icons.people : Icons.people_outline),
         //   onPressed: onToggleParticipants,
         // ),
-        IconButton(
-          icon: Icon(showChat ? Icons.chat_bubble : Icons.chat_bubble_outline),
-          // 移除 tooltip 避免 ticker 冲突
-          onPressed: onToggleChat,
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IconButton(
+              icon: Icon(showChat ? Icons.chat_bubble : Icons.chat_bubble_outline),
+              // 移除 tooltip 避免 ticker 冲突
+              onPressed: onToggleChat,
+            ),
+            // 未读消息角标
+            if (unreadMessageCount > 0 && !showChat)
+              Positioned(
+                right: 8,
+                top: 8,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: const BoxDecoration(
+                    color: Colors.red,
+                    shape: BoxShape.circle,
+                  ),
+                  constraints: const BoxConstraints(
+                    minWidth: 16,
+                    minHeight: 16,
+                  ),
+                  child: Text(
+                    unreadMessageCount > 99 ? '99+' : unreadMessageCount.toString(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+          ],
         ),
       ],
     );
@@ -97,9 +130,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
   bool _showChat = false;
   bool _showParticipants = false;
   int? _lastBuildTime; // 用于限制 build 日志频率
+  int _unreadMessageCount = 0; // 未读消息数量
   StreamSubscription<MediaStream?>? _localStreamSubscription;
   StreamSubscription<List<MediaStream>>? _remoteStreamsSubscription;
   StreamSubscription<SignalingMessage>? _messageSubscription;
+  StreamSubscription<bool>? _connectionSubscription;
 
   @override
   void initState() {
@@ -115,6 +150,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   Future<void> _loadParticipants() async {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    // 立即拉取最新的在线用户列表（一入会就拉取）
     await meetingProvider.loadParticipants();
     // 自动开始定期刷新参与者列表（因为主界面显示参与者）
     meetingProvider.startParticipantsRefresh(shouldRefresh: true);
@@ -200,6 +236,29 @@ class _MeetingScreenState extends State<MeetingScreen> {
     */
     debugPrint('⚠️ 远程流监听已屏蔽');
 
+    // 监听 WebSocket 连接状态变化，确保在线列表实时更新
+    _connectionSubscription = signalingService.connectionStream.listen((isConnected) {
+      if (mounted) {
+        final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+        // 连接状态变化时，立即刷新参与者列表
+        if (!isConnected) {
+          // 连接断开时，刷新参与者列表（移除已断开的用户）
+          meetingProvider.loadParticipants().catchError((e) {
+            debugPrint('连接断开后刷新参与者列表失败: $e');
+          });
+        } else {
+          // 连接建立时，也刷新一次确保准确性
+          Future.delayed(const Duration(milliseconds: 500), () {
+            if (mounted) {
+              meetingProvider.loadParticipants().catchError((e) {
+                debugPrint('连接建立后刷新参与者列表失败: $e');
+              });
+            }
+          });
+        }
+      }
+    });
+
     // 监听聊天消息和系统消息 - 实时接收，无延迟
     _messageSubscription = signalingService.messageStream.listen((message) {
       if (message.type == SignalingMessageType.chat) {
@@ -238,6 +297,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   ? DateTime.parse(message.data['sent_at'] as String)
                   : DateTime.now(),
             ));
+            // 如果聊天界面是关闭的，增加未读消息数量
+            if (!_showChat) {
+              _unreadMessageCount++;
+            }
           });
           // 检查滚动位置后再决定是否滚动
           _checkScrollPosition();
@@ -270,6 +333,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
           // 系统消息总是滚动到底部
           _isScrolledToBottom = true;
           _scrollToBottom();
+          
+          // 立即刷新参与者列表，确保准确实时
+          final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+          meetingProvider.loadParticipants().catchError((e) {
+            // 静默处理错误，不影响UI
+            debugPrint('刷新参与者列表失败: $e');
+          });
         }
       }
     });
@@ -449,6 +519,12 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     meetingProvider.stopParticipantsRefresh();
     
+    // 取消所有订阅
+    _localStreamSubscription?.cancel();
+    _remoteStreamsSubscription?.cancel();
+    _messageSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    
     // 注意：dispose 时不离开会议，只清理 UI 资源
     // 只有主动点击"离开会议"按钮时才真正离开
     _localRenderer.dispose();
@@ -488,6 +564,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
         meetingTitle: widget.meeting.title,
         showParticipants: _showParticipants,
         showChat: _showChat,
+        unreadMessageCount: _unreadMessageCount,
         onToggleParticipants: () {
           final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
           setState(() {
@@ -508,6 +585,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
               _showChat = newShowChat;
             });
             if (_showChat) {
+              // 打开聊天界面时，清除未读消息数量
+              setState(() {
+                _unreadMessageCount = 0;
+              });
               _stopMessagesRefresh = false; // 重置停止标志
               _loadMessages();
               final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
@@ -882,7 +963,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 color: provider.isMuted ? Colors.red : Colors.blue,
               ),
               IconButton(
-                icon: Icon(provider.isVideoOn ? Icons.videocam : Icons.videocam_off),
+                icon: Icon(
+                  provider.isVideoOn 
+                    ? Icons.videocam  // 开启：摄像头图标（实心）
+                    : Icons.videocam_off,  // 关闭：摄像头关闭图标（带斜线）
+                ),
                 onPressed: () async {
                   final wasVideoOn = provider.isVideoOn;
                   await provider.toggleVideo();
@@ -898,6 +983,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   }
                 },
                 color: provider.isVideoOn ? Colors.blue : Colors.red,
+                iconSize: 28,  // 稍微增大图标，使区别更明显
               ),
               IconButton(
                 icon: const Icon(Icons.switch_camera),
