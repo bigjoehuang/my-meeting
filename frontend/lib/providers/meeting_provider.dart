@@ -82,12 +82,12 @@ class MeetingProvider with ChangeNotifier {
       // 等待连接建立
       await Future.delayed(const Duration(milliseconds: 1000));
       
-      // 初始化 WebRTC（包含获取媒体流）
+      // 初始化 WebRTC（只获取音频，不获取视频）
       try {
         await _webrtcService.initialize();
       } catch (e) {
-        // 如果获取媒体流失败，仍然允许进入会议（可能只有音频或没有媒体）
-        print('警告: 获取媒体流失败，但继续进入会议: $e');
+        // 如果获取音频流失败，仍然允许进入会议
+        debugPrint('警告: 获取音频流失败，但继续进入会议: $e');
         // 可以继续，或者提示用户
       }
       
@@ -125,12 +125,12 @@ class MeetingProvider with ChangeNotifier {
       // 等待连接建立
       await Future.delayed(const Duration(milliseconds: 1000));
 
-      // 初始化 WebRTC（包含获取媒体流）
+      // 初始化 WebRTC（只获取音频，不获取视频）
       try {
         await _webrtcService.initialize();
       } catch (e) {
-        // 如果获取媒体流失败，仍然允许进入会议
-        print('警告: 获取媒体流失败，但继续进入会议: $e');
+        // 如果获取音频流失败，仍然允许进入会议
+        debugPrint('警告: 获取音频流失败，但继续进入会议: $e');
       }
       
       // 等待媒体流获取完成
@@ -186,7 +186,12 @@ class MeetingProvider with ChangeNotifier {
       }
     }
     
-    await _webrtcService.dispose();
+    // WebRTC 媒体功能已屏蔽，但保留清理接口
+    try {
+      await _webrtcService.dispose();
+    } catch (e) {
+      debugPrint('⚠️ WebRTC dispose 失败（可能已屏蔽）: $e');
+    }
     await _signalingService.disconnect();
     _currentMeeting = null;
     _currentInvitation = null;
@@ -223,8 +228,13 @@ class MeetingProvider with ChangeNotifier {
     }
 
     try {
-      _participants = await _apiService.getParticipants(_currentMeeting!.id);
-      notifyListeners();
+      final newParticipants = await _apiService.getParticipants(_currentMeeting!.id);
+      // 只在参与者真正变化时才通知，避免频繁更新
+      if (newParticipants.length != _participants.length ||
+          !newParticipants.every((p) => _participants.any((old) => old.userId == p.userId))) {
+        _participants = newParticipants;
+        notifyListeners();
+      }
     } catch (e) {
       print('获取参与者列表失败: $e');
       print('会议ID: ${_currentMeeting!.id}');

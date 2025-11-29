@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../models/meeting.dart';
 import '../providers/meeting_provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/signaling_service.dart';
 import '../models/message.dart';
 
@@ -57,11 +59,11 @@ class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
           // 移除 tooltip 避免 ticker 冲突
           onPressed: onShowInfo,
         ),
-        IconButton(
-          icon: Icon(showParticipants ? Icons.people : Icons.people_outline),
-          // 移除 tooltip 避免 ticker 冲突
-          onPressed: onToggleParticipants,
-        ),
+        // 参与者列表现在在主界面显示，不需要切换按钮
+        // IconButton(
+        //   icon: Icon(showParticipants ? Icons.people : Icons.people_outline),
+        //   onPressed: onToggleParticipants,
+        // ),
         IconButton(
           icon: Icon(showChat ? Icons.chat_bubble : Icons.chat_bubble_outline),
           // 移除 tooltip 避免 ticker 冲突
@@ -91,6 +93,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
   final List<ChatMessage> _messages = [];
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _messageScrollController = ScrollController();
+  bool _isScrolledToBottom = true; // 是否滚动到底部
   bool _showChat = false;
   bool _showParticipants = false;
   int? _lastBuildTime; // 用于限制 build 日志频率
@@ -105,19 +108,21 @@ class _MeetingScreenState extends State<MeetingScreen> {
     _setupListeners();
     _loadMessages();
     _loadParticipants();
+    
+    // 监听滚动位置变化
+    _messageScrollController.addListener(_checkScrollPosition);
   }
 
   Future<void> _loadParticipants() async {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     await meetingProvider.loadParticipants();
-    // 只在参与者区域显示时才开始定期刷新
-    // 注意：不要在这里自动开始刷新，由用户点击按钮时才开始
+    // 自动开始定期刷新参与者列表（因为主界面显示参与者）
+    meetingProvider.startParticipantsRefresh(shouldRefresh: true);
   }
 
   Future<void> _initRenderers() async {
-    await _localRenderer.initialize();
-    // 移除不必要的 setState，初始化不需要触发重建
-    // setState(() {});
+    // 不需要视频渲染器，因为不显示视频
+    // await _localRenderer.initialize();
   }
 
   void _setupListeners() {
@@ -125,7 +130,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final webrtcService = meetingProvider.webrtcService;
     final signalingService = meetingProvider.signalingService;
 
-    // 监听本地流（只在流真正变化时更新）
+    // 媒体功能已屏蔽，所有流监听都已禁用
+    // 监听本地流（只在流真正变化时更新）- 已屏蔽
+    /*
     webrtcService.localStreamStream.listen((stream) {
       if (mounted) {
         final currentStream = _localRenderer.srcObject;
@@ -145,8 +152,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
         }
       }
     });
+    */
 
-    // 监听远程流
+    // 监听远程流 - 已屏蔽媒体功能
+    // 保留接口以便后续恢复
+    /*
     webrtcService.remoteStreamsStream.listen((streams) async {
       // 先检查流是否真的变化了
       if (streams.length == _remoteRenderers.length) {
@@ -187,18 +197,18 @@ class _MeetingScreenState extends State<MeetingScreen> {
         });
       }
     });
+    */
+    debugPrint('⚠️ 远程流监听已屏蔽');
 
-    // 监听聊天消息和系统消息
-    signalingService.messageStream.listen((message) {
+    // 监听聊天消息和系统消息 - 保留，但优化更新频率
+    _messageSubscription = signalingService.messageStream.listen((message) {
       if (message.type == SignalingMessageType.chat) {
-        debugPrint('🟡 收到新消息，准备更新');
-        // 使用更长的延迟，批量处理消息更新
-        Future.delayed(const Duration(milliseconds: 100), () {
+        // 使用更长的延迟，批量处理消息更新，减少 setState 调用
+        Future.delayed(const Duration(milliseconds: 500), () {
           if (mounted) {
             // 使用 postFrameCallback 延迟更新，避免频繁重建
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
-                debugPrint('🟡 执行消息添加 setState');
                 setState(() {
                   _messages.add(ChatMessage(
                     id: DateTime.now().millisecondsSinceEpoch,
@@ -209,6 +219,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
                     sentAt: DateTime.now(),
                   ));
                 });
+                // 检查滚动位置后再决定是否滚动
+                _checkScrollPosition();
                 _scrollToBottom();
               }
             });
@@ -244,7 +256,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
               _messages.clear();
               _messages.addAll(messages);
             });
-            _scrollToBottom();
+            // 加载历史消息后，如果之前在底部，则滚动到底部
+            _checkScrollPosition();
+            if (_isScrolledToBottom) {
+              _scrollToBottom();
+            }
           }
         });
       }
@@ -284,9 +300,25 @@ class _MeetingScreenState extends State<MeetingScreen> {
     _stopMessagesRefresh = true;
   }
 
+  // 检查是否在底部
+  void _checkScrollPosition() {
+    if (!_messageScrollController.hasClients) {
+      return;
+    }
+    
+    final position = _messageScrollController.position;
+    // 如果距离底部小于 50 像素，认为在底部
+    _isScrolledToBottom = position.pixels >= position.maxScrollExtent - 50;
+  }
+
   void _scrollToBottom() {
+    // 只有在底部时才自动滚动
+    if (!_isScrolledToBottom) {
+      return;
+    }
+    
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_messageScrollController.hasClients) {
+      if (mounted && _messageScrollController.hasClients) {
         _messageScrollController.animateTo(
           _messageScrollController.position.maxScrollExtent,
           duration: const Duration(milliseconds: 300),
@@ -302,7 +334,29 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     final signalingService = meetingProvider.signalingService;
+    
+    // 获取当前用户ID
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final currentUserId = authProvider.currentUser?.id ?? 0;
 
+    // 立即将自己的消息添加到消息列表（显示在右侧，绿色）
+    if (mounted) {
+      setState(() {
+        _messages.add(ChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch,
+          meetingId: widget.meeting.id,
+          senderUserId: currentUserId,
+          messageType: 'text',
+          content: text,
+          sentAt: DateTime.now(),
+        ));
+      });
+      // 自己发送的消息总是滚动到底部
+      _isScrolledToBottom = true;
+      _scrollToBottom();
+    }
+
+    // 发送消息到服务器
     signalingService.sendChatMessage(text);
     _messageController.clear();
   }
@@ -364,12 +418,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
     // 使用 listen: false 避免频繁重建，只在需要时手动获取
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     
-    // 调试：记录 build 调用（限制频率，避免日志过多）
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (_lastBuildTime == null || now - _lastBuildTime! > 1000) {
-      debugPrint('🔵 MeetingScreen.build() 被调用 - $now');
-      _lastBuildTime = now;
-    }
+    // 调试日志已完全移除，避免频繁输出
+    // 如果需要调试，可以取消下面的注释
+    // final now = DateTime.now().millisecondsSinceEpoch;
+    // if (_lastBuildTime == null || now - _lastBuildTime! > 1000) {
+    //   debugPrint('🔵 MeetingScreen.build() 被调用 - $now');
+    //   _lastBuildTime = now;
+    // }
 
     return Scaffold(
       appBar: _MeetingAppBar(
@@ -389,16 +444,20 @@ class _MeetingScreenState extends State<MeetingScreen> {
           }
         },
         onToggleChat: () {
-          setState(() {
-            _showChat = !_showChat;
-          });
-          if (_showChat) {
-            _stopMessagesRefresh = false; // 重置停止标志
-            _loadMessages();
-            final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-            _loadMessagesPeriodically(meetingProvider);
-          } else {
-            _stopMessagesRefreshPeriodically(); // 停止刷新
+          // 只在 UI 状态变化时调用 setState
+          final newShowChat = !_showChat;
+          if (newShowChat != _showChat) {
+            setState(() {
+              _showChat = newShowChat;
+            });
+            if (_showChat) {
+              _stopMessagesRefresh = false; // 重置停止标志
+              _loadMessages();
+              final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+              _loadMessagesPeriodically(meetingProvider);
+            } else {
+              _stopMessagesRefreshPeriodically(); // 停止刷新
+            }
           }
         },
         onShowInfo: () {
@@ -413,17 +472,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
             // 使用 LayoutBuilder 确保布局稳定
             return Row(
               children: [
-                // 视频区域（使用固定的 flex 值，避免动态计算）
+                // 主界面：显示参与者列表（不显示视频）
                 Expanded(
-                  flex: (_showChat || _showParticipants) ? 2 : 1,
-                  child: _buildVideoArea(meetingProvider),
+                  flex: _showChat ? 2 : 1,
+                  child: _buildParticipantsArea(meetingProvider),
                 ),
-                // 参与者列表
-                if (_showParticipants)
-                  SizedBox(
-                    width: 250,
-                    child: _buildParticipantsArea(meetingProvider),
-                  ),
                 // 聊天区域
                 if (_showChat)
                   SizedBox(
@@ -443,11 +496,14 @@ class _MeetingScreenState extends State<MeetingScreen> {
   }
 
   Widget _buildVideoArea(MeetingProvider meetingProvider) {
-    final hasLocalStream = _localRenderer.srcObject != null;
-    final totalVideos = (hasLocalStream ? 1 : 0) + _remoteRenderers.length;
+    // 视频功能已屏蔽，显示占位界面
+    // final hasLocalStream = _localRenderer.srcObject != null;
+    // final totalVideos = (hasLocalStream ? 1 : 0) + _remoteRenderers.length;
     
     return Container(
       color: Colors.black,
+      child: const _WaitingView(),  // 始终显示等待界面，因为视频功能已屏蔽
+      /* 原始视频渲染代码已注释
       child: totalVideos == 0
           ? const _WaitingView()  // 使用独立的 Widget，避免重建
           : GridView.builder(
@@ -499,6 +555,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 }
               },
             ),
+      */
     );
   }
 
@@ -529,6 +586,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
             child: ListView.builder(
               controller: _messageScrollController,
               padding: const EdgeInsets.all(8),
+              reverse: false, // 正常顺序（从顶部开始）
               itemCount: _messages.length,
               itemBuilder: (context, index) {
                 final message = _messages[index];
@@ -561,42 +619,128 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   );
                 }
                 
-                // 普通消息样式
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CircleAvatar(
-                        radius: 16,
-                        child: Text(message.senderUserId.toString()),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '用户 ${message.senderUserId}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                              ),
+                // 判断是否是自己的消息
+                final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                final currentUserId = authProvider.currentUser?.id ?? 0;
+                final isMyMessage = message.senderUserId == currentUserId;
+                
+                if (isMyMessage) {
+                  // 自己的消息：右侧显示，绿色背景
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.green[400],
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            Text(message.content),
-                            Text(
-                              _formatTime(message.sentAt),
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: Colors.grey[600],
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  message.content,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _formatTime(message.sentAt),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.white.withValues(alpha: 0.7),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
+                        const SizedBox(width: 8),
+                        CircleAvatar(
+                          radius: 16,
+                          backgroundColor: Colors.green[600],
+                          child: Text(
+                            authProvider.currentUser?.nickname.isNotEmpty == true
+                                ? authProvider.currentUser!.nickname[0].toUpperCase()
+                                : authProvider.currentUser?.username.isNotEmpty == true
+                                    ? authProvider.currentUser!.username[0].toUpperCase()
+                                    : '我',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                } else {
+                  // 其他人的消息：左侧显示，默认样式
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 16,
+                          backgroundColor: Colors.blue,
+                          child: Text(
+                            message.senderUserId.toString(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.grey[300]!),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '用户 ${message.senderUserId}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  message.content,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _formatTime(message.sentAt),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
               },
             ),
           ),

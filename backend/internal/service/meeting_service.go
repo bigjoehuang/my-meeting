@@ -159,7 +159,25 @@ func (s *meetingService) CreateInvitation(meetingID int64, maxUses int, expirati
 		return nil, ErrMeetingNotActive
 	}
 
-	inviteCode := generateInviteCode()
+	// 生成4位数字邀请码，如果已存在则重试（最多重试10次）
+	var inviteCode string
+	maxRetries := 10
+	for i := 0; i < maxRetries; i++ {
+		inviteCode = generateInviteCode()
+		// 检查邀请码是否已存在
+		existing, err := s.meetingRepo.GetInvitationByCode(inviteCode)
+		if err != nil {
+			return nil, fmt.Errorf("failed to check invitation code: %w", err)
+		}
+		if existing == nil {
+			// 邀请码不存在，可以使用
+			break
+		}
+		// 如果已存在且是最后一次重试，返回错误
+		if i == maxRetries-1 {
+			return nil, fmt.Errorf("failed to generate unique invitation code after %d attempts", maxRetries)
+		}
+	}
 
 	expiresAt := time.Now().Add(time.Duration(expirationHours) * time.Hour)
 
@@ -374,16 +392,10 @@ func (s *meetingService) GetParticipantByID(id int64) (*model.MeetingParticipant
 	return participant, nil
 }
 
-// generateInviteCode generates a random invite code
+// generateInviteCode generates a random 4-digit invite code
 func generateInviteCode() string {
-	const charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	const codeLength = 8
-
 	seededRand := rand.New(rand.NewSource(time.Now().UnixNano()))
-	code := make([]byte, codeLength)
-	for i := range code {
-		code[i] = charset[seededRand.Intn(len(charset))]
-	}
-
-	return string(code)
+	// 生成4位数字（1000-9999）
+	code := seededRand.Intn(9000) + 1000
+	return fmt.Sprintf("%04d", code)
 }

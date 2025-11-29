@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'signaling_service.dart';
 
@@ -79,12 +80,50 @@ class WebRTCService {
       }
     };
 
-    // 获取本地媒体流
+    // 获取本地媒体流（只获取音频，不获取视频）
     await _getUserMedia();
   }
 
-  /// 获取用户媒体（摄像头和麦克风）
+  /// 获取用户媒体（只获取音频，不获取视频）
   Future<void> _getUserMedia() async {
+    try {
+      // 只获取音频，不获取视频
+      final constraints = <String, dynamic>{
+        'audio': true,
+        'video': false, // 不获取视频
+      };
+
+      _localStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+      if (_localStream == null) {
+        throw Exception('无法获取音频流：设备可能不可用或权限被拒绝');
+      }
+
+      // 将本地流添加到 PeerConnection
+      _localStream!.getTracks().forEach((track) {
+        _peerConnection!.addTrack(track, _localStream!);
+      });
+
+      // 延迟通知，避免频繁触发
+      Future.delayed(const Duration(milliseconds: 100), () {
+        _localStreamController.add(_localStream);
+      });
+    } catch (e) {
+      // 详细错误处理
+      String errorMessage = '无法访问麦克风';
+      
+      if (e.toString().contains('NotFoundError') || e.toString().contains('NotFound')) {
+        errorMessage = '未找到麦克风设备。\n请检查：\n1. 设备是否已连接\n2. 系统设置 > 隐私与安全性 > 麦克风 中是否已授权';
+      } else if (e.toString().contains('NotAllowedError') || e.toString().contains('Permission')) {
+        errorMessage = '权限被拒绝。\n请在系统设置 > 隐私与安全性 > 麦克风 中授权此应用';
+      } else if (e.toString().contains('NotReadableError')) {
+        errorMessage = '设备被其他应用占用。\n请关闭其他使用麦克风的应用后重试';
+      }
+      
+      throw Exception('$errorMessage\n\n错误详情: $e');
+    }
+    
+    /* 原始实现已注释
     try {
       // flutter_webrtc 在所有平台都使用 navigator.mediaDevices.getUserMedia
       // 但需要确保权限已授予
@@ -119,6 +158,7 @@ class WebRTCService {
       
       throw Exception('$errorMessage\n\n错误详情: $e');
     }
+    */
   }
 
   /// 创建并发送 offer
