@@ -1,0 +1,129 @@
+/// 会议模型
+class Meeting {
+  final int id;
+  final String meetingId; // UUID
+  final String title;
+  final String description;
+  final int hostUserId;
+  final int maxParticipants;
+  final DateTime? startTime;
+  final DateTime? endTime;
+  final DateTime createdAt;
+
+  Meeting({
+    required this.id,
+    required this.meetingId,
+    required this.title,
+    required this.description,
+    required this.hostUserId,
+    required this.maxParticipants,
+    this.startTime,
+    this.endTime,
+    required this.createdAt,
+  });
+
+  factory Meeting.fromJson(Map<String, dynamic> json) {
+    return Meeting(
+      id: json['id'] as int,
+      meetingId: json['meeting_id'] as String,
+      title: json['title'] as String,
+      description: json['description'] as String? ?? '',
+      hostUserId: json['host_user_id'] as int,
+      maxParticipants: json['max_participants'] as int? ?? 100,
+      startTime: json['start_time'] != null
+          ? DateTime.parse(json['start_time'] as String)
+          : null,
+      endTime: json['end_time'] != null
+          ? DateTime.parse(json['end_time'] as String)
+          : null,
+      createdAt: DateTime.parse(json['created_at'] as String),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'meeting_id': meetingId,
+      'title': title,
+      'description': description,
+      'host_user_id': hostUserId,
+      'max_participants': maxParticipants,
+      'start_time': startTime?.toIso8601String(),
+      'end_time': endTime?.toIso8601String(),
+      'created_at': createdAt.toIso8601String(),
+    };
+  }
+}
+
+/// 创建会议请求
+class CreateMeetingRequest {
+  final String title;
+  final String description;
+  final int maxParticipants;
+  final DateTime? startTime;
+
+  CreateMeetingRequest({
+    required this.title,
+    this.description = '',
+    this.maxParticipants = 100,
+    this.startTime,
+  });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'title': title,
+      'description': description,
+      'max_participants': maxParticipants,
+      if (startTime != null) 'start_time': startTime!.toIso8601String() + 'Z',
+    };
+  }
+}
+
+/// 邀请码
+class Invitation {
+  final String inviteCode;
+  final DateTime expiresAt;
+  final int maxUses;
+  final int currentUses;
+
+  Invitation({
+    required this.inviteCode,
+    required this.expiresAt,
+    required this.maxUses,
+    required this.currentUses,
+  });
+
+  factory Invitation.fromJson(Map<String, dynamic> json) {
+    return Invitation(
+      inviteCode: json['invite_code'] as String,
+      expiresAt: DateTime.parse(json['expires_at'] as String),
+      maxUses: json['max_uses'] as int,
+      currentUses: json['current_uses'] as int,
+    );
+  }
+}
+
+/// 参与者
+class Participant {
+  final int userId;
+  final String username;
+  final String nickname;
+  final DateTime joinedAt;
+
+  Participant({
+    required this.userId,
+    required this.username,
+    required this.nickname,
+    required this.joinedAt,
+  });
+
+  factory Participant.fromJson(Map<String, dynamic> json) {
+    return Participant(
+      userId: json['user_id'] as int,
+      username: json['username'] as String,
+      nickname: json['nickname'] as String,
+      joinedAt: DateTime.parse(json['joined_at'] as String),
+    );
+  }
+}
+
