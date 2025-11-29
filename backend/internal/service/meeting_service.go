@@ -11,6 +11,15 @@ import (
 	"meeting-app/internal/repository"
 )
 
+// ParticipantInfo contains participant information with user details
+type ParticipantInfo struct {
+	UserID   int64     `json:"user_id"`
+	Username string    `json:"username"`
+	Nickname string    `json:"nickname"`
+	Role     string    `json:"role"`
+	JoinTime time.Time `json:"join_time"`
+}
+
 // MeetingService defines the interface for meeting business logic
 type MeetingService interface {
 	CreateMeeting(title, description string, hostUserID int64, maxParticipants int, startTime time.Time) (*model.Meeting, error)
@@ -27,7 +36,9 @@ type MeetingService interface {
 
 	JoinMeeting(meetingID int64, userID int64, role string) (*model.MeetingParticipant, error)
 	LeaveMeeting(participantID int64) error
+	LeaveMeetingByUserID(meetingID int64, userID int64) error
 	GetMeetingParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
+	GetMeetingParticipantsWithUsers(meetingID int64) ([]*ParticipantInfo, error)
 	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
 }
 
@@ -280,6 +291,23 @@ func (s *meetingService) LeaveMeeting(participantID int64) error {
 	return s.meetingRepo.RemoveParticipant(participantID)
 }
 
+// LeaveMeetingByUserID removes a user from a meeting by user ID
+func (s *meetingService) LeaveMeetingByUserID(meetingID int64, userID int64) error {
+	participants, err := s.GetMeetingParticipants(meetingID)
+	if err != nil {
+		return err
+	}
+
+	// Find the participant by user ID
+	for _, p := range participants {
+		if p.UserID == userID && p.IsActive {
+			return s.meetingRepo.RemoveParticipant(p.ID)
+		}
+	}
+
+	return fmt.Errorf("participant not found")
+}
+
 // GetMeetingParticipants retrieves all participants of a meeting
 func (s *meetingService) GetMeetingParticipants(meetingID int64) ([]*model.MeetingParticipant, error) {
 	_, err := s.GetMeetingByID(meetingID)
@@ -295,9 +323,38 @@ func (s *meetingService) GetMeetingParticipants(meetingID int64) ([]*model.Meeti
 	return participants, nil
 }
 
-// GetUserByID retrieves a user by ID (helper method for handlers)
-func (s *meetingService) GetUserByID(userID int64) (*model.User, error) {
-	return s.userRepo.GetByID(userID)
+// GetMeetingParticipantsWithUsers retrieves all participants with user information
+func (s *meetingService) GetMeetingParticipantsWithUsers(meetingID int64) ([]*ParticipantInfo, error) {
+	participants, err := s.GetMeetingParticipants(meetingID)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]*ParticipantInfo, 0, len(participants))
+	for _, p := range participants {
+		user, err := s.userRepo.GetByID(p.UserID)
+		if err != nil {
+			// If user not found, still include participant with minimal info
+			result = append(result, &ParticipantInfo{
+				UserID:   p.UserID,
+				Username: "",
+				Nickname: "",
+				Role:     p.Role,
+				JoinTime: p.JoinTime,
+			})
+			continue
+		}
+
+		result = append(result, &ParticipantInfo{
+			UserID:   p.UserID,
+			Username: user.Username,
+			Nickname: user.Nickname,
+			Role:     p.Role,
+			JoinTime: p.JoinTime,
+		})
+	}
+
+	return result, nil
 }
 
 // GetParticipantByID retrieves a participant by ID

@@ -176,6 +176,23 @@ class ApiService {
     }
   }
 
+  /// 离开会议
+  Future<void> leaveMeeting(int meetingId) async {
+    try {
+      final response = await _dio.post(
+        ApiConfig.leaveEndpoint,
+        data: {
+          'meeting_id': meetingId,
+        },
+      );
+      if (response.data['code'] != 200) {
+        throw Exception(response.data['message'] ?? '离开会议失败');
+      }
+    } catch (e) {
+      throw Exception('离开会议失败: ${e.toString()}');
+    }
+  }
+
   /// 获取参与者列表
   Future<List<Participant>> getParticipants(int meetingId) async {
     try {

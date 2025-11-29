@@ -1,0 +1,38 @@
+# Cursor Rules for My Meeting Project
+
+## Code Quality and Compilation Rules
+
+1. **Compilation Check Required**
+   - After implementing any code changes, especially in Go backend, you MUST compile the code to ensure it passes
+   - Use `go build ./...` to check all packages
+   - Never commit code that doesn't compile
+   - Fix all compilation errors before considering the task complete
+
+2. **Backend Compilation**
+   - Always run: `cd backend && go build ./...`
+   - Ensure all packages compile successfully
+   - Fix any type errors, undefined methods, or import issues
+
+3. **Frontend Compilation and Linting**
+   - After implementing any Flutter/Dart code changes, you MUST run `flutter analyze` to ensure it passes
+   - Use `flutter analyze` or `read_lints` tool to check for errors
+   - Fix all compilation errors and warnings before considering the task complete
+   - Never commit code that doesn't compile or has linting errors
+
+4. **Testing**
+   - After compilation, verify the changes work as expected
+   - Test critical paths if possible
+
+## Project Structure
+
+- Backend: Go (Gin framework)
+- Frontend: Flutter (Dart)
+- Database: PostgreSQL
+- Real-time: WebSocket, WebRTC
+
+## Important Notes
+
+- Backend server binary: `backend/bin/server`
+- Always verify compilation before marking tasks as complete
+- Pay attention to interface implementations and method signatures
+

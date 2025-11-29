@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -14,12 +15,16 @@ import (
 // MeetingHandler handles meeting-related HTTP requests
 type MeetingHandler struct {
 	meetingService service.MeetingService
+	chatService    service.ChatService
+	userService    service.UserService
 }
 
 // NewMeetingHandler creates a new MeetingHandler instance
-func NewMeetingHandler(meetingService service.MeetingService) *MeetingHandler {
+func NewMeetingHandler(meetingService service.MeetingService, chatService service.ChatService, userService service.UserService) *MeetingHandler {
 	return &MeetingHandler{
 		meetingService: meetingService,
+		chatService:    chatService,
+		userService:    userService,
 	}
 }
 
@@ -167,6 +172,17 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 		return
 	}
 
+	// Get user information for system message
+	user, err := h.userService.GetUserByID(userID)
+	if err == nil {
+		// Send system message: user joined
+		username := user.Nickname
+		if username == "" {
+			username = user.Username
+		}
+		_, _ = h.chatService.SendMessage(invitation.MeetingID, 0, "system", fmt.Sprintf("%s 加入了会议", username))
+	}
+
 	// Increment invitation usage count
 	if err := h.meetingService.IncrementInviteUsage(req.InviteCode); err != nil {
 		// Log error but don't fail the join operation
@@ -182,6 +198,46 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	})
 }
 
+// LeaveMeeting handles user leaving a meeting
+func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
+	userID := c.GetInt64("user_id")
+	if userID == 0 {
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+		return
+	}
+
+	var req struct {
+		MeetingID int64 `json:"meeting_id" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		return
+	}
+
+	// Get user information before leaving
+	user, err := h.userService.GetUserByID(userID)
+	if err == nil {
+		// Send system message: user leaving
+		username := user.Nickname
+		if username == "" {
+			username = user.Username
+		}
+		_, _ = h.chatService.SendMessage(req.MeetingID, 0, "system", fmt.Sprintf("%s 离开了会议", username))
+	}
+
+	// Leave the meeting
+	err = h.meetingService.LeaveMeetingByUserID(req.MeetingID, userID)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to leave meeting", err)
+		return
+	}
+
+	middleware.SuccessResponse(c, http.StatusOK, "Left meeting successfully", gin.H{
+		"message": "Successfully left the meeting",
+	})
+}
+
 // GetMeetingParticipants retrieves all participants of a meeting
 func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 	idStr := c.Param("id")
@@ -191,39 +247,14 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 		return
 	}
 
-	participants, err := h.meetingService.GetMeetingParticipants(id)
+	participants, err := h.meetingService.GetMeetingParticipantsWithUsers(id)
 	if err != nil {
 		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get participants", err)
 		return
 	}
 
-	// Enrich participants with user information
-	participantList := make([]gin.H, 0, len(participants))
-	for _, p := range participants {
-		user, err := h.meetingService.GetUserByID(p.UserID)
-		if err != nil {
-			// If user not found, still include participant with minimal info
-			participantList = append(participantList, gin.H{
-				"user_id":  p.UserID,
-				"username": "",
-				"nickname": "",
-				"role":     p.Role,
-				"join_time": p.JoinTime,
-			})
-			continue
-		}
-
-		participantList = append(participantList, gin.H{
-			"user_id":   p.UserID,
-			"username":  user.Username,
-			"nickname":  user.Nickname,
-			"role":      p.Role,
-			"join_time": p.JoinTime,
-		})
-	}
-
 	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
-		"participants": participantList,
-		"count":        len(participantList),
+		"participants": participants,
+		"count":        len(participants),
 	})
 }

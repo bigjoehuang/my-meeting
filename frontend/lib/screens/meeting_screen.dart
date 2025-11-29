@@ -82,7 +82,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
       }
     });
 
-    // 监听聊天消息
+    // 监听聊天消息和系统消息
     signalingService.messageStream.listen((message) {
       if (message.type == SignalingMessageType.chat) {
         setState(() {
@@ -98,12 +98,36 @@ class _MeetingScreenState extends State<MeetingScreen> {
         _scrollToBottom();
       }
     });
+    
+    // 定期加载消息（包括系统消息）
+    _loadMessagesPeriodically(meetingProvider);
   }
 
   Future<void> _loadMessages() async {
-    // 消息通过 WebSocket 实时接收，这里可以加载历史消息
-    // 暂时跳过，因为需要 ApiService，可以通过 Provider 获取
-    // 或者通过 MeetingProvider 添加获取消息的方法
+    // 加载历史消息（包括系统消息）
+    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    try {
+      final messages = await meetingProvider.apiService.getMessages(widget.meeting.id);
+      if (mounted) {
+        setState(() {
+          _messages.clear();
+          _messages.addAll(messages);
+        });
+        _scrollToBottom();
+      }
+    } catch (e) {
+      print('加载消息失败: $e');
+    }
+  }
+  
+  void _loadMessagesPeriodically(MeetingProvider meetingProvider) {
+    // 每3秒加载一次消息，确保系统消息能及时显示
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted && meetingProvider.isInMeeting) {
+        _loadMessages();
+        _loadMessagesPeriodically(meetingProvider);
+      }
+    });
   }
 
   void _scrollToBottom() {
@@ -324,6 +348,36 @@ class _MeetingScreenState extends State<MeetingScreen> {
               itemCount: _messages.length,
               itemBuilder: (context, index) {
                 final message = _messages[index];
+                final isSystemMessage = message.messageType == 'system';
+                
+                if (isSystemMessage) {
+                  // 系统消息样式（居中显示，灰色背景）
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.grey[300],
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            message.content,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey[700],
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                
+                // 普通消息样式
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
@@ -461,7 +515,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
     }
 
     final invitation = meetingProvider.currentInvitation;
-    final meeting = meetingProvider.currentMeeting ?? widget.meeting;
 
     if (!context.mounted) return;
 

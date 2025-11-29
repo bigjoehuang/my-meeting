@@ -15,15 +15,18 @@ class MeetingProvider with ChangeNotifier {
   // 公开访问服务（用于界面直接使用）
   SignalingService get signalingService => _signalingService;
   WebRTCService get webrtcService => _webrtcService;
+  ApiService get apiService => _apiService;
 
   Meeting? _currentMeeting;
   Invitation? _currentInvitation;
+  List<Participant> _participants = [];
   bool _isLoading = false;
   String? _error;
   bool _isInMeeting = false;
 
   Meeting? get currentMeeting => _currentMeeting;
   Invitation? get currentInvitation => _currentInvitation;
+  List<Participant> get participants => _participants;
   bool get isLoading => _isLoading;
   String? get error => _error;
   bool get isInMeeting => _isInMeeting;
@@ -173,10 +176,21 @@ class MeetingProvider with ChangeNotifier {
 
   /// 离开会议
   Future<void> leaveMeeting() async {
+    if (_currentMeeting != null) {
+      // 发送离开会议的 API 请求（会触发系统消息）
+      try {
+        await _apiService.leaveMeeting(_currentMeeting!.id);
+      } catch (e) {
+        print('离开会议 API 调用失败: $e');
+        // 继续执行清理，不阻止离开
+      }
+    }
+    
     await _webrtcService.dispose();
     await _signalingService.disconnect();
     _currentMeeting = null;
     _currentInvitation = null;
+    _participants = [];
     _isInMeeting = false;
     notifyListeners();
   }
