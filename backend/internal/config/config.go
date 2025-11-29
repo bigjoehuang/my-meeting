@@ -15,6 +15,7 @@ type Config struct {
 	Redis    RedisConfig    `mapstructure:"redis"`
 	JWT      JWTConfig      `mapstructure:"jwt"`
 	WebRTC   WebRTCConfig   `mapstructure:"webrtc"`
+	CORS     CORSConfig     `mapstructure:"cors"`
 }
 
 // ServerConfig holds server configuration
@@ -50,6 +51,13 @@ type JWTConfig struct {
 type WebRTCConfig struct {
 	STUNServers []string `mapstructure:"stun_servers"`
 	TURNServers []string `mapstructure:"turn_servers"`
+}
+
+// CORSConfig holds CORS configuration
+type CORSConfig struct {
+	AllowedOrigins  []string `mapstructure:"allowed_origins"`
+	AllowCredentials bool    `mapstructure:"allow_credentials"`
+	MaxAge          int      `mapstructure:"max_age"`
 }
 
 var globalConfig *Config
@@ -136,6 +144,16 @@ func setDefaults() {
 	// WebRTC defaults
 	viper.SetDefault("webrtc.stun_servers", []string{"stun:stun.l.google.com:19302"})
 	viper.SetDefault("webrtc.turn_servers", []string{})
+
+	// CORS defaults
+	viper.SetDefault("cors.allowed_origins", []string{
+		"http://localhost:3000",
+		"http://localhost:8080",
+		"http://127.0.0.1:3000",
+		"http://127.0.0.1:8080",
+	})
+	viper.SetDefault("cors.allow_credentials", true)
+	viper.SetDefault("cors.max_age", 86400)
 }
 
 // overrideWithEnv overrides config with environment variables
@@ -192,6 +210,16 @@ func getDefaultConfig() *Config {
 		WebRTC: WebRTCConfig{
 			STUNServers: []string{"stun:stun.l.google.com:19302"},
 			TURNServers: []string{},
+		},
+		CORS: CORSConfig{
+			AllowedOrigins: []string{
+				"http://localhost:3000",
+				"http://localhost:8080",
+				"http://127.0.0.1:3000",
+				"http://127.0.0.1:8080",
+			},
+			AllowCredentials: true,
+			MaxAge:           86400,
 		},
 	}
 }

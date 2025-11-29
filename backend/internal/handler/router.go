@@ -13,6 +13,11 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 	// Initialize auth middleware
 	middleware.InitAuth()
 
+	// Apply global middlewares
+	router.Use(middleware.LoggerMiddleware())      // Request logging
+	router.Use(middleware.CORSMiddleware())        // CORS support
+	router.Use(middleware.ErrorHandlerMiddleware()) // Unified error handling
+
 	// Create signaling hub
 	signalingHub := signaling.NewHub()
 	go signalingHub.Run()

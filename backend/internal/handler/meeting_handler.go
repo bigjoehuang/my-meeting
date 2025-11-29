@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
 )
 
@@ -26,7 +27,7 @@ func NewMeetingHandler(meetingService service.MeetingService) *MeetingHandler {
 func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 	userID := c.GetInt64("user_id")
 	if userID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
 		return
 	}
 
@@ -38,7 +39,7 @@ func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
 		return
 	}
 
@@ -50,19 +51,15 @@ func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 		req.StartTime,
 	)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to create meeting", err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{
-		"code":    200,
-		"message": "Meeting created successfully",
-		"data": gin.H{
-			"id":           meeting.ID,
-			"meeting_id":   meeting.MeetingID.String(),
-			"title":        meeting.Title,
-			"host_user_id": meeting.HostUserID,
-		},
+	middleware.SuccessResponse(c, http.StatusCreated, "Meeting created successfully", gin.H{
+		"id":           meeting.ID,
+		"meeting_id":   meeting.MeetingID.String(),
+		"title":        meeting.Title,
+		"host_user_id": meeting.HostUserID,
 	})
 }
 
@@ -71,28 +68,24 @@ func (h *MeetingHandler) GetMeeting(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid meeting ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
 	meeting, err := h.meetingService.GetMeetingByID(id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "success",
-		"data": gin.H{
-			"id":               meeting.ID,
-			"meeting_id":       meeting.MeetingID.String(),
-			"title":            meeting.Title,
-			"description":      meeting.Description,
-			"host_user_id":     meeting.HostUserID,
-			"max_participants": meeting.MaxParticipants,
-			"is_active":        meeting.IsActive,
-		},
+	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
+		"id":               meeting.ID,
+		"meeting_id":       meeting.MeetingID.String(),
+		"title":            meeting.Title,
+		"description":      meeting.Description,
+		"host_user_id":     meeting.HostUserID,
+		"max_participants": meeting.MaxParticipants,
+		"is_active":        meeting.IsActive,
 	})
 }
 
@@ -100,14 +93,14 @@ func (h *MeetingHandler) GetMeeting(c *gin.Context) {
 func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 	userID := c.GetInt64("user_id")
 	if userID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
 		return
 	}
 
 	idStr := c.Param("id")
 	meetingID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid meeting ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -117,24 +110,20 @@ func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
 		return
 	}
 
 	invitation, err := h.meetingService.CreateInvitation(meetingID, req.MaxUses, req.ExpirationHours, userID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to create invitation", err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{
-		"code":    200,
-		"message": "Invitation created successfully",
-		"data": gin.H{
-			"invite_code": invitation.InviteCode,
-			"max_uses":    invitation.MaxUses,
-			"expires_at":  invitation.ExpiresAt,
-		},
+	middleware.SuccessResponse(c, http.StatusCreated, "Invitation created successfully", gin.H{
+		"invite_code": invitation.InviteCode,
+		"max_uses":    invitation.MaxUses,
+		"expires_at":  invitation.ExpiresAt,
 	})
 }
 
@@ -142,14 +131,14 @@ func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	userID := c.GetInt64("user_id")
 	if userID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
 		return
 	}
 
 	idStr := c.Param("id")
 	meetingID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid meeting ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -158,35 +147,31 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
 		return
 	}
 
 	invitation, err := h.meetingService.ValidateInvitation(req.InviteCode)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid invitation code", err)
 		return
 	}
 
 	if invitation.MeetingID != meetingID {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invitation does not match meeting"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invitation does not match meeting", nil)
 		return
 	}
 
 	participant, err := h.meetingService.JoinMeeting(meetingID, userID, "participant")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to join meeting", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "Joined meeting successfully",
-		"data": gin.H{
-			"participant_id": participant.ID,
-			"meeting_id":     participant.MeetingID,
-			"join_time":      participant.JoinTime,
-		},
+	middleware.SuccessResponse(c, http.StatusOK, "Joined meeting successfully", gin.H{
+		"participant_id": participant.ID,
+		"meeting_id":     participant.MeetingID,
+		"join_time":      participant.JoinTime,
 	})
 }
 
@@ -195,22 +180,18 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid meeting ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
 	participants, err := h.meetingService.GetMeetingParticipants(id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get participants", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "success",
-		"data": gin.H{
-			"participants": participants,
-			"count":        len(participants),
-		},
+	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
+		"participants": participants,
+		"count":        len(participants),
 	})
 }

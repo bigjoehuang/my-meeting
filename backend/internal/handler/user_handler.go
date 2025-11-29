@@ -49,25 +49,21 @@ type UserResponse struct {
 func (h *UserHandler) Register(c *gin.Context) {
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
 		return
 	}
 
 	user, err := h.userService.RegisterUser(req.Username, req.Email, req.Password, req.Nickname)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Registration failed", err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{
-		"code":    200,
-		"message": "User registered successfully",
-		"data": UserResponse{
-			ID:       user.ID,
-			Username: user.Username,
-			Email:    user.Email,
-			Nickname: user.Nickname,
-		},
+	middleware.SuccessResponse(c, http.StatusCreated, "User registered successfully", UserResponse{
+		ID:       user.ID,
+		Username: user.Username,
+		Email:    user.Email,
+		Nickname: user.Nickname,
 	})
 }
 
@@ -75,37 +71,33 @@ func (h *UserHandler) Register(c *gin.Context) {
 func (h *UserHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
 		return
 	}
 
 	user, err := h.userService.LoginUser(req.Username, req.Password)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "Login failed", err)
 		return
 	}
 
 	// Generate JWT token
 	token, err := middleware.GenerateToken(user.ID, user.Username)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+		middleware.ErrorResponseJSON(c, http.StatusInternalServerError, "Failed to generate token", err)
 		return
 	}
 
 	// Calculate expiration time (24 hours from now)
 	expiresAt := time.Now().Add(24 * time.Hour)
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "Login successful",
-		"data": gin.H{
-			"user_id":    user.ID,
-			"username":   user.Username,
-			"email":      user.Email,
-			"nickname":   user.Nickname,
-			"token":      token,
-			"expires_at": expiresAt.Format(time.RFC3339),
-		},
+	middleware.SuccessResponse(c, http.StatusOK, "Login successful", gin.H{
+		"user_id":    user.ID,
+		"username":   user.Username,
+		"email":      user.Email,
+		"nickname":   user.Nickname,
+		"token":      token,
+		"expires_at": expiresAt.Format(time.RFC3339),
 	})
 }
 
@@ -114,24 +106,20 @@ func (h *UserHandler) GetUserProfile(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid user ID", err)
 		return
 	}
 
 	user, err := h.userService.GetUserByID(id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "User not found", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "success",
-		"data": UserResponse{
-			ID:       user.ID,
-			Username: user.Username,
-			Email:    user.Email,
-			Nickname: user.Nickname,
-		},
+	middleware.SuccessResponse(c, http.StatusOK, "success", UserResponse{
+		ID:       user.ID,
+		Username: user.Username,
+		Email:    user.Email,
+		Nickname: user.Nickname,
 	})
 }

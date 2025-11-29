@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
 )
 
@@ -25,14 +26,14 @@ func NewChatHandler(chatService service.ChatService) *ChatHandler {
 func (h *ChatHandler) SendMessage(c *gin.Context) {
 	userID := c.GetInt64("user_id")
 	if userID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
 		return
 	}
 
 	idStr := c.Param("id")
 	meetingID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid meeting ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -42,27 +43,23 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
 		return
 	}
 
 	message, err := h.chatService.SendMessage(meetingID, userID, req.MessageType, req.Content)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to send message", err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{
-		"code":    200,
-		"message": "Message sent successfully",
-		"data": gin.H{
-			"id":             message.ID,
-			"meeting_id":     message.MeetingID,
-			"sender_user_id": message.SenderUserID,
-			"message_type":   message.MessageType,
-			"content":        message.Content,
-			"sent_at":        message.SentAt,
-		},
+	middleware.SuccessResponse(c, http.StatusCreated, "Message sent successfully", gin.H{
+		"id":             message.ID,
+		"meeting_id":     message.MeetingID,
+		"sender_user_id": message.SenderUserID,
+		"message_type":   message.MessageType,
+		"content":        message.Content,
+		"sent_at":        message.SentAt,
 	})
 }
 
@@ -71,7 +68,7 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 	idStr := c.Param("id")
 	meetingID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid meeting ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -91,17 +88,13 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 
 	messages, err := h.chatService.GetMessages(meetingID, limit, beforeID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get messages", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "success",
-		"data": gin.H{
-			"messages": messages,
-			"count":    len(messages),
-		},
+	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
+		"messages": messages,
+		"count":    len(messages),
 	})
 }
 
@@ -109,26 +102,23 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 func (h *ChatHandler) DeleteMessage(c *gin.Context) {
 	userID := c.GetInt64("user_id")
 	if userID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
 		return
 	}
 
 	msgIDStr := c.Param("messageId")
 	messageID, err := strconv.ParseInt(msgIDStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid message ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid message ID", err)
 		return
 	}
 
 	if err := h.chatService.DeleteMessage(messageID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to delete message", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "Message deleted successfully",
-	})
+	middleware.SuccessResponse(c, http.StatusOK, "Message deleted successfully", nil)
 }
 
 // RecordingHandler handles recording-related HTTP requests
@@ -148,23 +138,19 @@ func (h *RecordingHandler) GetRecordings(c *gin.Context) {
 	idStr := c.Param("id")
 	meetingID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid meeting ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
 	recordings, err := h.recordingService.GetRecordings(meetingID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get recordings", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "success",
-		"data": gin.H{
-			"recordings": recordings,
-			"count":      len(recordings),
-		},
+	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
+		"recordings": recordings,
+		"count":      len(recordings),
 	})
 }
 
@@ -173,19 +159,15 @@ func (h *RecordingHandler) GetRecording(c *gin.Context) {
 	idStr := c.Param("recordingId")
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid recording ID"})
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid recording ID", err)
 		return
 	}
 
 	recording, err := h.recordingService.GetRecordingByID(id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Recording not found", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code":    200,
-		"message": "success",
-		"data":    recording,
-	})
+	middleware.SuccessResponse(c, http.StatusOK, "success", recording)
 }
