@@ -9,27 +9,10 @@ import (
 	_ "github.com/lib/pq"
 )
 
-// DatabaseConfig holds the database configuration
-type DatabaseConfig struct {
-	Host     string
-	Port     int
-	User     string
-	Password string
-	DBName   string
-	SSLMode  string
-}
-
-// LoadDatabaseConfig loads database configuration from environment or config file
+// LoadDatabaseConfig loads database configuration from unified config
 func LoadDatabaseConfig() *DatabaseConfig {
-	// In a real application, you would load these from environment variables or a config file
-	return &DatabaseConfig{
-		Host:     "localhost",
-		Port:     5432,
-		User:     "meeting_user",
-		Password: "meeting_pass",
-		DBName:   "meeting_app",
-		SSLMode:  "disable",
-	}
+	cfg := GetConfig()
+	return &cfg.Database
 }
 
 // ConnectDatabase creates a database connection pool

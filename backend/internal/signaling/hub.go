@@ -1,0 +1,192 @@
+package signaling
+
+import (
+	"log"
+	"sync"
+)
+
+// Hub maintains the set of active clients and broadcasts messages to clients
+type Hub struct {
+	// Registered clients by meeting ID
+	meetings map[string]map[*Client]bool
+
+	// Inbound messages from the clients
+	broadcast chan *Message
+
+	// Register requests from the clients
+	register chan *Client
+
+	// Unregister requests from clients
+	unregister chan *Client
+
+	// Mutex for thread-safe access
+	mu sync.RWMutex
+}
+
+// NewHub creates a new Hub instance
+func NewHub() *Hub {
+	return &Hub{
+		meetings:  make(map[string]map[*Client]bool),
+		broadcast: make(chan *Message),
+		register:  make(chan *Client),
+		unregister: make(chan *Client),
+	}
+}
+
+// Run starts the hub
+func (h *Hub) Run() {
+	for {
+		select {
+		case client := <-h.register:
+			h.registerClient(client)
+
+		case client := <-h.unregister:
+			h.unregisterClient(client)
+
+		case message := <-h.broadcast:
+			h.broadcastMessage(message)
+		}
+	}
+}
+
+// registerClient registers a new client
+func (h *Hub) registerClient(client *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if h.meetings[client.MeetingID] == nil {
+		h.meetings[client.MeetingID] = make(map[*Client]bool)
+	}
+	h.meetings[client.MeetingID][client] = true
+
+	log.Printf("Client registered: UserID=%d, MeetingID=%s, Total=%d",
+		client.UserID, client.MeetingID, len(h.meetings[client.MeetingID]))
+
+	// Send join notification to other clients in the meeting
+	joinMessage := &Message{
+		Type:      "join",
+		From:      "server",
+		MeetingID: client.MeetingID,
+		Data: map[string]interface{}{
+			"user_id":  client.UserIDStr,
+			"username": client.Username,
+			"nickname": client.Username,
+		},
+	}
+	
+	// Send connection success message to the newly joined client
+	connectedMessage := &Message{
+		Type:      "connected",
+		From:      "server",
+		MeetingID: client.MeetingID,
+		Data: map[string]interface{}{
+			"user_id":  client.UserIDStr,
+			"message":  "WebSocket connected successfully",
+		},
+	}
+	select {
+	case client.send <- connectedMessage:
+	default:
+		close(client.send)
+		delete(h.meetings[client.MeetingID], client)
+	}
+	
+	// Broadcast join notification to other clients (not the newly joined one)
+	for c := range h.meetings[client.MeetingID] {
+		if c != client {
+			select {
+			case c.send <- joinMessage:
+			default:
+				close(c.send)
+				delete(h.meetings[client.MeetingID], c)
+			}
+		}
+	}
+}
+
+// unregisterClient unregisters a client
+func (h *Hub) unregisterClient(client *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if clients, ok := h.meetings[client.MeetingID]; ok {
+		if _, exists := clients[client]; exists {
+			delete(clients, client)
+			close(client.send)
+
+			// Send leave notification to other clients
+			leaveMessage := &Message{
+				Type:      "leave",
+				From:      "server",
+				MeetingID: client.MeetingID,
+				Data: map[string]interface{}{
+					"user_id": client.UserIDStr,
+				},
+			}
+
+			for c := range clients {
+				select {
+				case c.send <- leaveMessage:
+				default:
+					close(c.send)
+					delete(clients, c)
+				}
+			}
+
+			if len(clients) == 0 {
+				delete(h.meetings, client.MeetingID)
+			}
+
+			log.Printf("Client unregistered: UserID=%d, MeetingID=%s, Remaining=%d",
+				client.UserID, client.MeetingID, len(clients))
+		}
+	}
+}
+
+// broadcastMessage broadcasts a message to clients in the same meeting
+func (h *Hub) broadcastMessage(message *Message) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	clients, ok := h.meetings[message.MeetingID]
+	if !ok {
+		return
+	}
+
+	for client := range clients {
+		// If message has a target, only send to that client
+		if message.To != "" && client.UserIDStr != message.To {
+			continue
+		}
+
+		// Don't send message back to sender
+		if client.UserIDStr == message.From {
+			continue
+		}
+
+		select {
+		case client.send <- message:
+		default:
+			close(client.send)
+			delete(clients, client)
+		}
+	}
+}
+
+// GetMeetingClients returns all clients in a meeting
+func (h *Hub) GetMeetingClients(meetingID string) []*Client {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	clients, ok := h.meetings[meetingID]
+	if !ok {
+		return []*Client{}
+	}
+
+	result := make([]*Client, 0, len(clients))
+	for client := range clients {
+		result = append(result, client)
+	}
+	return result
+}
+

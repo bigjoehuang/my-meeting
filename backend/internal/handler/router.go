@@ -5,12 +5,17 @@ import (
 
 	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
+	"meeting-app/internal/signaling"
 )
 
 // RegisterRoutes registers all API routes
 func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 	// Initialize auth middleware
 	middleware.InitAuth()
+
+	// Create signaling hub
+	signalingHub := signaling.NewHub()
+	go signalingHub.Run()
 
 	// Create handlers
 	userHandler := NewUserHandler(services.UserService)
@@ -59,4 +64,7 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 			chatGroup.DELETE("/messages/:messageId", chatHandler.DeleteMessage)
 		}
 	}
+
+	// WebSocket signaling route (no auth group, handles auth internally)
+	router.GET("/signaling/ws", gin.WrapH(signaling.HandleWebSocket(signalingHub)))
 }

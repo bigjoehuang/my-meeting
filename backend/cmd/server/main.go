@@ -2,9 +2,9 @@ package main
 
 import (
 	"log"
-	"net/http"
 
 	"meeting-app/internal/app"
+	"meeting-app/internal/config"
 	"meeting-app/internal/handler"
 	"meeting-app/internal/service"
 
@@ -12,8 +12,14 @@ import (
 )
 
 func main() {
-	// Set Gin to release mode in production
-	gin.SetMode(gin.DebugMode)
+	// Load configuration
+	cfg, err := config.LoadConfig("")
+	if err != nil {
+		log.Fatalf("Failed to load configuration: %v", err)
+	}
+
+	// Set Gin mode from config
+	gin.SetMode(cfg.Server.Mode)
 
 	// Initialize database
 	database, err := app.InitDatabase()
@@ -31,17 +37,9 @@ func main() {
 	// Register API routes
 	handler.RegisterRoutes(router, services)
 
-	// Define a simple root route
-	router.GET("/", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"message": "Welcome to Meeting App Backend API",
-			"status":  "success",
-		})
-	})
-
 	// Start server
-	port := "8080"
-	log.Printf("Server starting on port %s", port)
+	port := cfg.Server.Port
+	log.Printf("Server starting on port %s (mode: %s)", port, cfg.Server.Mode)
 	if err := router.Run(":" + port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}

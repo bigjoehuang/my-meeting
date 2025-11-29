@@ -6,12 +6,13 @@
 # 帮助信息
 help:
 	@echo "可用的命令:"
-	@echo "  make build          - 编译项目"
-	@echo "  make run            - 运行服务器"
-	@echo "  make test-api       - 运行 API 测试 (Python)"
-	@echo "  make test-api-sh    - 运行 API 测试 (Bash)"
-	@echo "  make test-api-py    - 运行 API 测试 (Python)"
-	@echo "  make clean          - 清理编译文件"
+	@echo "  make build              - 编译项目"
+	@echo "  make run                - 运行服务器"
+	@echo "  make test-api           - 运行 API 测试 (Python)"
+	@echo "  make test-api-sh        - 运行 API 测试 (Bash)"
+	@echo "  make test-api-py        - 运行 API 测试 (Python)"
+	@echo "  make test-websocket     - 运行 WebSocket 测试"
+	@echo "  make clean              - 清理编译文件"
 
 # 编译项目
 build:
@@ -36,6 +37,29 @@ test-api-sh:
 test-api-py:
 	@echo "运行 API 测试 (Python)..."
 	@python3 scripts/test_api.py
+
+# 运行 WebSocket 测试
+test-websocket:
+	@echo "运行 WebSocket 测试..."
+	@python3 scripts/test_websocket_simple.py
+
+# 运行重构后的测试（使用工具库）
+test-api-refactored:
+	@echo "运行 API 测试（重构版）..."
+	@python3 scripts/test_api_refactored.py
+
+test-websocket-refactored:
+	@echo "运行 WebSocket 测试（重构版）..."
+	@python3 scripts/test_websocket_refactored.py
+
+# 使用 conda 环境运行测试
+test-api-conda:
+	@echo "运行 API 测试（conda 环境）..."
+	@conda run -n meeting-app-test python3 scripts/test_api_refactored.py
+
+test-websocket-conda:
+	@echo "运行 WebSocket 测试（conda 环境）..."
+	@conda run -n meeting-app-test python3 scripts/test_websocket_refactored.py
 
 # 清理
 clean:
