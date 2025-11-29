@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/pion/webrtc/v3"
+
+	"meeting-app/internal/sfu"
 )
 
 const (
@@ -37,6 +40,9 @@ type Client struct {
 	UserIDStr string
 	MeetingID string
 	Username  string
+
+	// WebRTC peer connection
+	peer *sfu.Peer
 }
 
 // Message represents a signaling message
@@ -51,6 +57,11 @@ type Message struct {
 // readPump pumps messages from the websocket connection to the hub
 func (c *Client) readPump() {
 	defer func() {
+		// Clean up peer connection
+		if c.peer != nil {
+			c.hub.GetSFU().RemovePeer(c.MeetingID, c.peer.ID)
+			c.peer.Close()
+		}
 		c.hub.unregister <- c
 		c.conn.Close()
 	}()
@@ -120,20 +131,184 @@ func (c *Client) writePump() {
 // handleMessage handles incoming messages
 func (c *Client) handleMessage(message *Message) {
 	switch message.Type {
-	case "offer", "answer", "candidate":
-		// Forward WebRTC signaling messages
-		c.hub.broadcast <- message
-
+	case "offer":
+		c.handleOffer(message)
+	case "answer":
+		c.handleAnswer(message)
+	case "candidate":
+		c.handleCandidate(message)
 	case "mute", "video", "screen_share":
 		// Broadcast status changes
 		c.hub.broadcast <- message
-
 	case "chat":
 		// Broadcast chat messages
 		c.hub.broadcast <- message
-
 	default:
 		log.Printf("Unknown message type: %s", message.Type)
+	}
+}
+
+// handleOffer 处理客户端发送的 WebRTC offer（提议）
+// 
+// 这是 WebRTC 连接建立的关键步骤：
+// 1. 客户端创建 offer 并发送给服务器
+// 2. 服务器接收 offer，创建 Peer 连接（如果不存在）
+// 3. 服务器设置远程描述（客户端的 offer）
+// 4. 服务器创建 answer（应答）
+// 5. 服务器将 answer 发送回客户端
+// 6. 客户端设置远程描述（服务器的 answer），连接建立完成
+func (c *Client) handleOffer(message *Message) {
+	log.Printf("Handling offer from user %s in meeting %s", c.UserIDStr, c.MeetingID)
+	
+	// 获取或创建房间
+	// 每个会议对应一个房间，房间中管理着该会议的所有参与者
+	room := c.hub.GetSFU().GetOrCreateRoom(c.MeetingID)
+	log.Printf("Got room for meeting %s", c.MeetingID)
+	
+	// 如果 Peer 连接不存在，则创建
+	// 每个客户端对应一个 Peer 连接，用于传输媒体流
+	if c.peer == nil {
+		peer, err := c.hub.GetSFU().CreatePeer(room, c.UserID)
+		if err != nil {
+			log.Printf("Error creating peer: %v", err)
+			return
+		}
+		c.peer = peer
+		log.Printf("Created peer %s for user %s", peer.ID, c.UserIDStr)
+		
+		// 设置媒体流接收回调
+		// 当客户端开始发送音频/视频流时，会触发此回调
+		// 回调会将媒体流转发给房间中的其他所有客户端
+		peer.SetOnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+			log.Printf("Received track %s from peer %s", track.ID(), c.peer.ID)
+			room.ForwardTrack(c.peer.ID, track, receiver)
+		})
+		
+		// 设置 ICE candidate 回调
+		// 当生成 ICE candidate 时，需要发送给客户端
+		// ICE candidate 用于建立网络连接（NAT 穿透）
+		peer.SetOnICE(func(candidate *webrtc.ICECandidate) {
+			if candidate != nil {
+				candidateMsg := &Message{
+					Type:      "candidate",
+					From:      "server",
+					To:        c.UserIDStr,
+					MeetingID: c.MeetingID,
+					Data: map[string]interface{}{
+						"candidate": candidate.ToJSON().Candidate,
+						"sdpMLineIndex": candidate.ToJSON().SDPMLineIndex,
+						"sdpMid": candidate.ToJSON().SDPMid,
+					},
+				}
+				c.SendMessage(candidateMsg)
+			}
+		})
+	}
+	
+	// 从消息中解析 offer SDP
+	// SDP (Session Description Protocol) 包含媒体流信息、编解码器等
+	offerSDP, ok := message.Data["sdp"].(string)
+	if !ok {
+		log.Printf("Invalid offer format: %+v", message.Data)
+		return
+	}
+	
+	log.Printf("Parsed offer SDP, length: %d", len(offerSDP))
+	
+	// 构建 SessionDescription 对象
+	offer := webrtc.SessionDescription{
+		Type: webrtc.SDPTypeOffer,
+		SDP:  offerSDP,
+	}
+	
+	// 设置远程描述（客户端的 offer）
+	// 这会让 PeerConnection 知道客户端的媒体流配置
+	if err := c.peer.SetRemoteDescription(offer); err != nil {
+		log.Printf("Error setting remote description: %v", err)
+		return
+	}
+	log.Printf("Set remote description successfully")
+	
+	// 创建 answer（应答）
+	// answer 包含服务器的媒体流配置
+	answer, err := c.peer.CreateAnswer()
+	if err != nil {
+		log.Printf("Error creating answer: %v", err)
+		return
+	}
+	log.Printf("Created answer successfully")
+	
+	// 将 answer 发送回客户端
+	// 客户端收到 answer 后，会设置远程描述，完成连接建立
+	answerMsg := &Message{
+		Type:      "answer",
+		From:      "server",
+		To:        c.UserIDStr,
+		MeetingID: c.MeetingID,
+		Data: map[string]interface{}{
+			"sdp":  answer.SDP,
+			"type": answer.Type.String(),
+		},
+	}
+	c.SendMessage(answerMsg)
+	log.Printf("Sent answer to user %s", c.UserIDStr)
+}
+
+// handleAnswer 处理客户端发送的 WebRTC answer（应答）
+// 
+// 注意：在 SFU 模式中，通常是由服务器创建 answer 并发送给客户端
+// 但为了兼容性，也支持客户端发送 answer 的情况
+func (c *Client) handleAnswer(message *Message) {
+	if c.peer == nil {
+		log.Printf("No peer connection for answer")
+		return
+	}
+	
+	// 从消息中解析 answer SDP
+	answerSDP, ok := message.Data["sdp"].(string)
+	if !ok {
+		log.Printf("Invalid answer format")
+		return
+	}
+	
+	answer := webrtc.SessionDescription{
+		Type: webrtc.SDPTypeAnswer,
+		SDP:  answerSDP,
+	}
+	
+	// 设置远程描述（客户端的 answer）
+	if err := c.peer.SetRemoteDescription(answer); err != nil {
+		log.Printf("Error setting remote description: %v", err)
+		return
+	}
+}
+
+// handleCandidate 处理客户端发送的 ICE candidate
+// 
+// ICE candidate 用于建立网络连接（NAT 穿透）
+// 客户端和服务器需要交换多个 ICE candidates 才能找到最佳连接路径
+func (c *Client) handleCandidate(message *Message) {
+	if c.peer == nil {
+		log.Printf("No peer connection for candidate")
+		return
+	}
+	
+	// 从消息中解析 ICE candidate
+	candidateStr, ok := message.Data["candidate"].(string)
+	if !ok {
+		log.Printf("Invalid candidate format")
+		return
+	}
+	
+	candidate := webrtc.ICECandidateInit{
+		Candidate: candidateStr,
+	}
+	
+	// 添加 ICE candidate 到 PeerConnection
+	// 这会让 WebRTC 尝试使用这个候选路径建立连接
+	if err := c.peer.AddICECandidate(candidate); err != nil {
+		log.Printf("Error adding ICE candidate: %v", err)
+		return
 	}
 }
 

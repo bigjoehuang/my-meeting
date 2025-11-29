@@ -3,6 +3,8 @@ package signaling
 import (
 	"log"
 	"sync"
+
+	"meeting-app/internal/sfu"
 )
 
 // Hub maintains the set of active clients and broadcasts messages to clients
@@ -19,6 +21,9 @@ type Hub struct {
 	// Unregister requests from clients
 	unregister chan *Client
 
+	// SFU instance for WebRTC media handling
+	sfu *sfu.SFU
+
 	// Mutex for thread-safe access
 	mu sync.RWMutex
 }
@@ -30,7 +35,13 @@ func NewHub() *Hub {
 		broadcast: make(chan *Message),
 		register:  make(chan *Client),
 		unregister: make(chan *Client),
+		sfu:       sfu.NewSFU(),
 	}
+}
+
+// GetSFU returns the SFU instance
+func (h *Hub) GetSFU() *sfu.SFU {
+	return h.sfu
 }
 
 // Run starts the hub

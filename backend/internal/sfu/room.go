@@ -1,0 +1,206 @@
+package sfu
+
+import (
+	"log"
+	"sync"
+
+	"github.com/pion/webrtc/v3"
+	"meeting-app/internal/config"
+)
+
+// Room 表示一个会议房间
+// 每个房间对应一个会议，房间中管理着该会议的所有参与者（Peer）
+// 房间负责将每个参与者的媒体流转发给其他所有参与者
+type Room struct {
+	ID        string                  // 房间的唯一标识符
+	MeetingID string                  // 对应的会议 ID
+	Peers     map[string]*Peer        // 房间中的所有 Peer（参与者），key 是 Peer ID
+	mu        sync.RWMutex            // 读写锁，保证并发安全
+	config    webrtc.Configuration    // WebRTC 配置，包含 STUN/TURN 服务器信息
+}
+
+// NewRoom 创建一个新的房间
+// 房间会从配置中读取 STUN/TURN 服务器信息，用于 WebRTC 连接建立
+func NewRoom(id string, meetingID string) *Room {
+	cfg := config.GetConfig()
+	
+	// 从配置中构建 ICE 服务器列表
+	// ICE (Interactive Connectivity Establishment) 用于 NAT 穿透和网络连接建立
+	iceServers := []webrtc.ICEServer{}
+	
+	// 添加 STUN 服务器
+	// STUN (Session Traversal Utilities for NAT) 用于发现公网 IP 和端口
+	for _, stun := range cfg.WebRTC.STUNServers {
+		iceServers = append(iceServers, webrtc.ICEServer{
+			URLs: []string{stun},
+		})
+	}
+	
+	// 添加 TURN 服务器
+	// TURN (Traversal Using Relays around NAT) 用于在无法直接连接时中继流量
+	for _, turn := range cfg.WebRTC.TURNServers {
+		iceServers = append(iceServers, webrtc.ICEServer{
+			URLs: []string{turn},
+		})
+	}
+	
+	// 如果没有配置服务器，使用默认的 Google STUN 服务器
+	if len(iceServers) == 0 {
+		iceServers = append(iceServers, webrtc.ICEServer{
+			URLs: []string{"stun:stun.l.google.com:19302"},
+		})
+	}
+	
+	webrtcConfig := webrtc.Configuration{
+		ICEServers: iceServers,
+	}
+	
+	return &Room{
+		ID:        id,
+		MeetingID: meetingID,
+		Peers:     make(map[string]*Peer),
+		config:    webrtcConfig,
+	}
+}
+
+// AddPeer 将一个新的 Peer 添加到房间中
+// 当 Peer 加入时，会设置媒体流接收回调，用于将接收到的媒体流转发给其他 Peer
+func (r *Room) AddPeer(peer *Peer) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Peers[peer.ID] = peer
+	
+	// 设置媒体流接收回调
+	// 当这个 Peer 接收到来自客户端的媒体流（音频/视频）时，会触发此回调
+	// 回调会将媒体流转发给房间中的其他所有 Peer
+	peer.SetOnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+		r.ForwardTrack(peer.ID, track, receiver)
+	})
+	
+	log.Printf("Peer %s added to room %s (total: %d)", peer.ID, r.ID, len(r.Peers))
+}
+
+// RemovePeer removes a peer from the room
+func (r *Room) RemovePeer(peerID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	
+	if peer, ok := r.Peers[peerID]; ok {
+		peer.Close()
+		delete(r.Peers, peerID)
+		log.Printf("Peer %s removed from room %s (remaining: %d)", peerID, r.ID, len(r.Peers))
+	}
+}
+
+// GetPeer returns a peer by ID
+func (r *Room) GetPeer(peerID string) (*Peer, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	peer, ok := r.Peers[peerID]
+	return peer, ok
+}
+
+// GetPeers returns all peers in the room
+func (r *Room) GetPeers() []*Peer {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	
+	peers := make([]*Peer, 0, len(r.Peers))
+	for _, peer := range r.Peers {
+		peers = append(peers, peer)
+	}
+	return peers
+}
+
+// ForwardTrack 将来自一个 Peer 的媒体流转发给房间中的其他所有 Peer
+// 这是 SFU 的核心功能：选择性转发
+// 
+// 工作流程：
+// 1. 客户端 A 发送媒体流到 SFU
+// 2. SFU 接收媒体流（track）
+// 3. SFU 为房间中的其他每个 Peer（客户端 B、C、D...）创建本地轨道
+// 4. SFU 将接收到的 RTP 数据包转发给每个 Peer 的本地轨道
+// 5. 每个客户端收到其他客户端的独立媒体流
+//
+// 参数：
+//   - sourcePeerID: 发送媒体流的 Peer ID（源 Peer）
+//   - track: 接收到的媒体流轨道（音频或视频）
+//   - receiver: RTP 接收器
+func (r *Room) ForwardTrack(sourcePeerID string, track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+	log.Printf("Forwarding track %s (kind: %s) from peer %s to other peers", track.ID(), track.Kind(), sourcePeerID)
+	
+	// 获取需要转发到的所有其他 Peer（不包括发送者自己）
+	r.mu.RLock()
+	peersToForward := make([]*Peer, 0)
+	for peerID, peer := range r.Peers {
+		if peerID != sourcePeerID {
+			peersToForward = append(peersToForward, peer)
+		}
+	}
+	r.mu.RUnlock()
+	
+	if len(peersToForward) == 0 {
+		log.Printf("No other peers to forward track to")
+		return
+	}
+	
+	// 为每个目标 Peer 创建本地轨道并转发媒体流
+	for _, peer := range peersToForward {
+		// 创建本地轨道，用于转发媒体流
+		// 本地轨道会添加到目标 Peer 的连接中，客户端会收到这个轨道
+		localTrack, err := webrtc.NewTrackLocalStaticRTP(
+			track.Codec().RTPCodecCapability, // 使用相同的编解码器
+			track.ID(),                        // 使用相同的轨道 ID
+			track.StreamID(),                  // 使用相同的流 ID
+		)
+		if err != nil {
+			log.Printf("Error creating local track for peer %s: %v", peer.ID, err)
+			continue
+		}
+		
+		// 将本地轨道添加到目标 Peer 的连接中
+		// 这样目标客户端就能接收到这个媒体流
+		sender, err := peer.AddTrack(localTrack)
+		if err != nil {
+			log.Printf("Error adding track to peer %s: %v", peer.ID, err)
+			continue
+		}
+		
+		// 在单独的 goroutine 中转发 RTP 数据包
+		// 这样可以并发处理多个转发任务，不会阻塞
+		go func(peer *Peer, localTrack *webrtc.TrackLocalStaticRTP, sender *webrtc.RTPSender) {
+			buf := make([]byte, 1500) // RTP 数据包缓冲区（最大 1500 字节）
+			for {
+				// 从源轨道读取 RTP 数据包
+				n, _, err := track.Read(buf)
+				if err != nil {
+					log.Printf("Error reading track from peer %s: %v", sourcePeerID, err)
+					break
+				}
+				
+				// 将 RTP 数据包写入目标 Peer 的本地轨道
+				// 这样数据包就会被发送到目标客户端
+				if _, err := localTrack.Write(buf[:n]); err != nil {
+					log.Printf("Error writing to local track for peer %s: %v", peer.ID, err)
+					break
+				}
+			}
+			log.Printf("Stopped forwarding track to peer %s", peer.ID)
+		}(peer, localTrack, sender)
+	}
+	
+	log.Printf("Started forwarding track from peer %s to %d peers", sourcePeerID, len(peersToForward))
+}
+
+// Close closes the room and all peer connections
+func (r *Room) Close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	
+	for _, peer := range r.Peers {
+		peer.Close()
+	}
+	r.Peers = make(map[string]*Peer)
+	log.Printf("Room %s closed", r.ID)
+}
+
