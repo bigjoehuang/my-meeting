@@ -122,7 +122,8 @@ class Participant {
       userId: json['user_id'] as int,
       username: json['username'] as String,
       nickname: json['nickname'] as String,
-      joinedAt: DateTime.parse(json['joined_at'] as String),
+      // 后端返回的是 join_time，不是 joined_at
+      joinedAt: DateTime.parse(json['join_time'] as String),
     );
   }
 }

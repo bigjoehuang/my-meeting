@@ -36,14 +36,14 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
       maxParticipants: _maxParticipants,
     );
 
-    if (success && meetingProvider.currentMeeting != null && mounted) {
+    if (success && meetingProvider.currentMeeting != null && mounted && context.mounted) {
       // 直接进入会议
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
         ),
       );
-    } else if (mounted) {
+    } else if (mounted && context.mounted) {
       // 显示详细错误信息
       final error = meetingProvider.error ?? '创建会议失败';
       ScaffoldMessenger.of(context).showSnackBar(

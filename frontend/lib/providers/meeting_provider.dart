@@ -227,19 +227,35 @@ class MeetingProvider with ChangeNotifier {
       notifyListeners();
     } catch (e) {
       print('获取参与者列表失败: $e');
+      print('会议ID: ${_currentMeeting!.id}');
       // 不显示错误，静默失败
     }
   }
 
+  // 用于控制是否应该刷新参与者列表（由 UI 控制）
+  bool _shouldRefreshParticipants = false;
+
   /// 刷新参与者列表（定期调用）
-  void startParticipantsRefresh() {
-    // 每5秒刷新一次参与者列表
-    Future.delayed(const Duration(seconds: 5), () {
+  void startParticipantsRefresh({bool shouldRefresh = false}) {
+    _shouldRefreshParticipants = shouldRefresh;
+    _refreshParticipantsIfNeeded();
+  }
+
+  void _refreshParticipantsIfNeeded() {
+    // 每15秒刷新一次参与者列表（仅在需要时）
+    Future.delayed(const Duration(seconds: 15), () {
       if (_isInMeeting && _currentMeeting != null) {
-        loadParticipants();
-        startParticipantsRefresh(); // 继续刷新
+        if (_shouldRefreshParticipants) {
+          loadParticipants();
+        }
+        _refreshParticipantsIfNeeded(); // 继续检查
       }
     });
+  }
+
+  /// 停止刷新参与者列表
+  void stopParticipantsRefresh() {
+    _shouldRefreshParticipants = false;
   }
 }
 

@@ -46,11 +46,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
           : _nicknameController.text.trim(),
     );
 
-    if (success && mounted) {
+    if (success && mounted && context.mounted) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
-    } else if (mounted) {
+    } else if (mounted && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(authProvider.error ?? '注册失败'),

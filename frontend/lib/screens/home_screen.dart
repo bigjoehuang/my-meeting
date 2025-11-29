@@ -18,11 +18,13 @@ class HomeScreen extends StatelessWidget {
     // 如果正在会议中，直接跳转到会议界面
     if (meetingProvider.isInMeeting && meetingProvider.currentMeeting != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
-          ),
-        );
+        if (context.mounted) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
+            ),
+          );
+        }
       });
     }
 

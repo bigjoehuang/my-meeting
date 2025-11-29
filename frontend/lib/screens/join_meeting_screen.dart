@@ -32,13 +32,13 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
       _inviteCodeController.text.trim(),
     );
 
-    if (success && meetingProvider.currentMeeting != null && mounted) {
+    if (success && meetingProvider.currentMeeting != null && mounted && context.mounted) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
         ),
       );
-    } else if (mounted) {
+    } else if (mounted && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(meetingProvider.error ?? '加入会议失败'),

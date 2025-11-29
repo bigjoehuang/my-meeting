@@ -38,8 +38,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
   Future<void> _loadParticipants() async {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     await meetingProvider.loadParticipants();
-    // 开始定期刷新参与者列表
-    meetingProvider.startParticipantsRefresh();
+    // 只在参与者区域显示时才开始定期刷新
+    if (_showParticipants) {
+      meetingProvider.startParticipantsRefresh(shouldRefresh: true);
+    }
   }
 
   Future<void> _initRenderers() async {
@@ -117,15 +119,24 @@ class _MeetingScreenState extends State<MeetingScreen> {
       }
     } catch (e) {
       print('加载消息失败: $e');
+      print('会议ID: ${widget.meeting.id}');
     }
   }
   
   void _loadMessagesPeriodically(MeetingProvider meetingProvider) {
-    // 每3秒加载一次消息，确保系统消息能及时显示
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted && meetingProvider.isInMeeting) {
+    // 每10秒加载一次消息，确保系统消息能及时显示
+    // 只在聊天区域显示时才刷新，减少不必要的请求
+    Future.delayed(const Duration(seconds: 10), () {
+      if (mounted && meetingProvider.isInMeeting && _showChat) {
         _loadMessages();
         _loadMessagesPeriodically(meetingProvider);
+      } else if (mounted && meetingProvider.isInMeeting) {
+        // 即使聊天区域未显示，也定期检查（间隔更长）
+        Future.delayed(const Duration(seconds: 20), () {
+          if (mounted && meetingProvider.isInMeeting) {
+            _loadMessagesPeriodically(meetingProvider);
+          }
+        });
       }
     });
   }
@@ -182,7 +193,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
         await renderer.dispose();
       }
 
-      if (mounted) {
+      // 检查 context 是否仍然有效
+      if (mounted && context.mounted) {
         Navigator.of(context).pop();
       }
     }
@@ -190,6 +202,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   @override
   void dispose() {
+    // 停止所有刷新
+    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    meetingProvider.stopParticipantsRefresh();
+    
     _localRenderer.dispose();
     for (var renderer in _remoteRenderers) {
       renderer.dispose();
@@ -216,9 +232,17 @@ class _MeetingScreenState extends State<MeetingScreen> {
             icon: Icon(_showParticipants ? Icons.people : Icons.people_outline),
             tooltip: _showParticipants ? '隐藏参与者' : '显示参与者',
             onPressed: () {
+              final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
               setState(() {
                 _showParticipants = !_showParticipants;
               });
+              // 显示时开始刷新，隐藏时停止刷新
+              if (_showParticipants) {
+                meetingProvider.loadParticipants();
+                meetingProvider.startParticipantsRefresh(shouldRefresh: true);
+              } else {
+                meetingProvider.stopParticipantsRefresh();
+              }
             },
           ),
           IconButton(
@@ -228,6 +252,12 @@ class _MeetingScreenState extends State<MeetingScreen> {
               setState(() {
                 _showChat = !_showChat;
               });
+              // 显示聊天时，立即加载一次消息并开始定期刷新
+              if (_showChat) {
+                _loadMessages();
+                final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                _loadMessagesPeriodically(meetingProvider);
+              }
             },
           ),
         ],
@@ -564,7 +594,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 ElevatedButton.icon(
                   onPressed: () async {
                     await meetingProvider.createInvitation();
-                    if (context.mounted) {
+                    if (mounted && context.mounted) {
                       Navigator.of(context).pop();
                       _showMeetingInfo(context, meetingProvider);
                     }
