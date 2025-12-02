@@ -67,11 +67,19 @@ class WebRTCService {
       _remoteStreams.clear();
     }
     
-    // 创建 PeerConnection 配置
+    // 创建 PeerConnection 配置，优化连接质量和性能
     final configuration = {
       'iceServers': [
         {'urls': 'stun:stun.l.google.com:19302'},
       ],
+      // ICE候选策略：优先host，然后srflx，最后relay
+      'iceCandidateType': 'all', // 'all', 'relay', 'none'
+      // ICE传输策略：优先UDP，然后TCP
+      'iceTransportPolicy': 'all', // 'all', 'relay'
+      // 带宽配置（可选，单位：bps）
+      // 音频通常需要 32-64 kbps
+      'bundlePolicy': 'max-bundle', // 捆绑策略：最大化捆绑
+      'rtcpMuxPolicy': 'require',   // 要求RTCP复用
     };
 
     _peerConnection = await createPeerConnection(configuration);
@@ -109,9 +117,18 @@ class WebRTCService {
   /// 获取用户媒体（只获取音频，不获取视频）
   Future<void> _getUserMedia() async {
     try {
-      // 只获取音频，不获取视频
+      // 配置详细的音频约束以提升音质
+      // 启用音频处理功能：回声消除、噪声抑制、自动增益控制
       final constraints = <String, dynamic>{
-        'audio': true,
+        'audio': {
+          'echoCancellation': true,      // 回声消除
+          'noiseSuppression': true,      // 噪声抑制
+          'autoGainControl': true,       // 自动增益控制
+          'sampleRate': 48000,           // 采样率 48kHz（高质量）
+          'channelCount': 1,             // 单声道（可改为2为立体声）
+          'latency': 0.01,               // 低延迟（10ms）
+          'sampleSize': 16,              // 16位采样
+        },
         'video': false, // 不获取视频
       };
 

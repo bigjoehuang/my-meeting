@@ -29,6 +29,34 @@ webrtc:
   stun_servers:
     - stun:stun.l.google.com:19302
   turn_servers: []
+  media:
+    audio:
+      # 编解码器优先级（按优先级排序）
+      codec_priority:
+        - opus
+        - pcmu
+        - pcma
+      # 采样率 (Hz)
+      sample_rate: 48000
+      # 比特率 (bps)
+      bitrate: 64000
+      # 回声消除
+      echo_cancellation: true
+      # 噪声抑制
+      noise_suppression: true
+      # 自动增益控制
+      auto_gain_control: true
+      # 音频通道数 (1=单声道, 2=立体声)
+      channels: 1
+  ice:
+    # ICE候选策略: "all", "relay", "none"
+    ice_candidate_policy: all
+    # ICE接收超时时间（秒）
+    ice_receiving_timeout: 30
+    # ICE重启超时时间（秒）
+    ice_restart_timeout: 10
+    # 启用连接状态监控
+    enable_monitoring: true
 
 cors:
   allowed_origins:

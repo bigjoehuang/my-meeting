@@ -27,6 +27,7 @@ type Peer struct {
 	onICE       func(*webrtc.ICECandidate)      // ICE candidate 生成时的回调
 	onICEState  func(webrtc.ICEConnectionState) // ICE 连接状态变化时的回调
 	onDataChannel func(*webrtc.DataChannel)    // 数据通道创建时的回调
+	qualityMonitor *QualityMonitor              // 连接质量监控器
 }
 
 // NewPeer 创建一个新的 Peer 连接
@@ -74,6 +75,7 @@ func NewPeer(id string, userID int64, meetingID string, config webrtc.Configurat
 	// OnICEConnectionStateChange: 当 ICE 连接状态变化时触发
 	// 可以用于监控连接状态（连接中、已连接、断开等）
 	pc.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+		log.Printf("Peer %s ICE connection state changed: %s", peer.ID, state.String())
 		if peer.onICEState != nil {
 			peer.onICEState(state)
 		}
@@ -123,10 +125,30 @@ func (p *Peer) AddTrack(track *webrtc.TrackLocalStaticRTP) (*webrtc.RTPSender, e
 	return p.PC.AddTrack(track)
 }
 
+// GetQualityMonitor returns the quality monitor for this peer
+func (p *Peer) GetQualityMonitor() *QualityMonitor {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.qualityMonitor
+}
+
+// SetQualityMonitor sets the quality monitor for this peer
+func (p *Peer) SetQualityMonitor(monitor *QualityMonitor) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.qualityMonitor = monitor
+}
+
 // Close closes the peer connection
 func (p *Peer) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	
+	// Stop quality monitoring if active
+	if p.qualityMonitor != nil {
+		p.qualityMonitor.Stop()
+		p.qualityMonitor = nil
+	}
 	
 	if p.PC != nil {
 		if err := p.PC.Close(); err != nil {

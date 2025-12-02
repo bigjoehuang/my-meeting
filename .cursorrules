@@ -35,4 +35,5 @@
 - Backend server binary: `backend/bin/server`
 - Always verify compilation before marking tasks as complete
 - Pay attention to interface implementations and method signatures
+- 代码注释需要使用中文
 

@@ -53,6 +53,29 @@ func NewRoom(id string, meetingID string) *Room {
 		})
 	}
 	
+	// Note: ICE candidate policy configuration is handled at the PeerConnection level
+	// in pion/webrtc v3, it's not directly configurable via Configuration struct
+	// The policy is determined by the ICE servers provided (STUN vs TURN)
+	// For "relay" policy, only provide TURN servers
+	// For "all" policy (default), provide both STUN and TURN servers
+	
+	iceConfig := cfg.WebRTC.ICE
+	if iceConfig.ICECandidatePolicy == "relay" {
+		// For relay-only policy, only use TURN servers
+		iceServers = []webrtc.ICEServer{}
+		for _, turn := range cfg.WebRTC.TURNServers {
+			iceServers = append(iceServers, webrtc.ICEServer{
+				URLs: []string{turn},
+			})
+		}
+		// If no TURN servers, fall back to default STUN
+		if len(iceServers) == 0 {
+			iceServers = append(iceServers, webrtc.ICEServer{
+				URLs: []string{"stun:stun.l.google.com:19302"},
+			})
+		}
+	}
+	
 	webrtcConfig := webrtc.Configuration{
 		ICEServers: iceServers,
 	}

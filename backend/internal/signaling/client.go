@@ -8,6 +8,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/pion/webrtc/v3"
 
+	"meeting-app/internal/config"
 	"meeting-app/internal/sfu"
 )
 
@@ -291,6 +292,33 @@ func (c *Client) handleOffer(message *Message) {
 				c.SendMessage(candidateMsg)
 			}
 		})
+		
+		// 设置 ICE 连接状态监控（如果启用）
+		cfg := config.GetConfig()
+		if cfg.WebRTC.ICE.EnableMonitoring {
+			peer.SetOnICEState(func(state webrtc.ICEConnectionState) {
+				log.Printf("User %s (peer %s) ICE state: %s", c.UserIDStr, c.peer.ID, state.String())
+				
+				// 如果连接失败，记录警告
+				if state == webrtc.ICEConnectionStateFailed || state == webrtc.ICEConnectionStateDisconnected {
+					log.Printf("Warning: User %s ICE connection state is %s", c.UserIDStr, state.String())
+				}
+				
+				// 如果连接成功，记录信息并启动质量监控
+				if state == webrtc.ICEConnectionStateConnected || state == webrtc.ICEConnectionStateCompleted {
+					log.Printf("User %s ICE connection established successfully", c.UserIDStr)
+					
+					// 启动质量监控和自适应码率
+					monitor := sfu.NewQualityMonitor(c.peer.ID, c.peer.PC)
+					monitor.SetOnQualityChange(func(quality *sfu.ConnectionQuality) {
+						// 根据质量调整码率（自适应）
+						adjustBitrateBasedOnQuality(c.peer, quality, cfg)
+					})
+					monitor.Start(5 * time.Second) // 每5秒监控一次
+					c.peer.SetQualityMonitor(monitor)
+				}
+			})
+		}
 	}
 	
 	// 从消息中解析 offer SDP
@@ -326,6 +354,11 @@ func (c *Client) handleOffer(message *Message) {
 	}
 	log.Printf("Created answer successfully")
 	
+	// Optimize SDP for better audio quality
+	// This reorders codecs to prioritize Opus and configures audio parameters
+	optimizedSDP := sfu.OptimizeSDP(answer.SDP)
+	answer.SDP = optimizedSDP
+	
 	// 将 answer 发送回客户端
 	// 客户端收到 answer 后，会设置远程描述，完成连接建立
 	answerMsg := &Message{
@@ -339,7 +372,7 @@ func (c *Client) handleOffer(message *Message) {
 		},
 	}
 	c.SendMessage(answerMsg)
-	log.Printf("Sent answer to user %s", c.UserIDStr)
+	log.Printf("Sent optimized answer to user %s", c.UserIDStr)
 }
 
 // handleAnswer 处理客户端发送的 WebRTC answer（应答）

@@ -51,8 +51,45 @@ type JWTConfig struct {
 
 // WebRTCConfig holds WebRTC configuration
 type WebRTCConfig struct {
-	STUNServers []string `mapstructure:"stun_servers"`
-	TURNServers []string `mapstructure:"turn_servers"`
+	STUNServers []string          `mapstructure:"stun_servers"`
+	TURNServers []string          `mapstructure:"turn_servers"`
+	Media       MediaQualityConfig `mapstructure:"media"`
+	ICE         ICEConfig          `mapstructure:"ice"`
+}
+
+// MediaQualityConfig holds media quality configuration
+type MediaQualityConfig struct {
+	Audio AudioConfig `mapstructure:"audio"`
+}
+
+// AudioConfig holds audio quality configuration
+type AudioConfig struct {
+	// Codec preferences (ordered by priority, e.g., ["opus", "pcmu", "pcma"])
+	CodecPriority []string `mapstructure:"codec_priority"`
+	// Sample rate in Hz (e.g., 48000, 16000)
+	SampleRate int `mapstructure:"sample_rate"`
+	// Bitrate in bps (e.g., 64000, 32000)
+	Bitrate int `mapstructure:"bitrate"`
+	// Enable echo cancellation
+	EchoCancellation bool `mapstructure:"echo_cancellation"`
+	// Enable noise suppression
+	NoiseSuppression bool `mapstructure:"noise_suppression"`
+	// Enable automatic gain control
+	AutoGainControl bool `mapstructure:"auto_gain_control"`
+	// Number of audio channels (1 for mono, 2 for stereo)
+	Channels int `mapstructure:"channels"`
+}
+
+// ICEConfig holds ICE connection configuration
+type ICEConfig struct {
+	// ICE candidate policy: "all", "relay", "none"
+	ICECandidatePolicy string `mapstructure:"ice_candidate_policy"`
+	// ICE connection receiving timeout in seconds
+	ICEReceivingTimeout int `mapstructure:"ice_receiving_timeout"`
+	// ICE restart timeout in seconds
+	ICERestartTimeout int `mapstructure:"ice_restart_timeout"`
+	// Enable ICE connection state monitoring
+	EnableMonitoring bool `mapstructure:"enable_monitoring"`
 }
 
 // CORSConfig holds CORS configuration
@@ -203,6 +240,21 @@ func setDefaults() {
 	// WebRTC defaults
 	viper.SetDefault("webrtc.stun_servers", []string{"stun:stun.l.google.com:19302"})
 	viper.SetDefault("webrtc.turn_servers", []string{})
+	
+	// WebRTC Media Quality defaults
+	viper.SetDefault("webrtc.media.audio.codec_priority", []string{"opus", "pcmu", "pcma"})
+	viper.SetDefault("webrtc.media.audio.sample_rate", 48000)
+	viper.SetDefault("webrtc.media.audio.bitrate", 64000)
+	viper.SetDefault("webrtc.media.audio.echo_cancellation", true)
+	viper.SetDefault("webrtc.media.audio.noise_suppression", true)
+	viper.SetDefault("webrtc.media.audio.auto_gain_control", true)
+	viper.SetDefault("webrtc.media.audio.channels", 1)
+	
+	// WebRTC ICE defaults
+	viper.SetDefault("webrtc.ice.ice_candidate_policy", "all")
+	viper.SetDefault("webrtc.ice.ice_receiving_timeout", 30)
+	viper.SetDefault("webrtc.ice.ice_restart_timeout", 10)
+	viper.SetDefault("webrtc.ice.enable_monitoring", true)
 
 	// CORS defaults
 	viper.SetDefault("cors.allowed_origins", []string{
@@ -326,6 +378,23 @@ func getDefaultConfig() *Config {
 		WebRTC: WebRTCConfig{
 			STUNServers: []string{"stun:stun.l.google.com:19302"},
 			TURNServers: []string{},
+			Media: MediaQualityConfig{
+				Audio: AudioConfig{
+					CodecPriority:    []string{"opus", "pcmu", "pcma"},
+					SampleRate:       48000,
+					Bitrate:          64000,
+					EchoCancellation: true,
+					NoiseSuppression: true,
+					AutoGainControl:  true,
+					Channels:         1,
+				},
+			},
+			ICE: ICEConfig{
+				ICECandidatePolicy:  "all",
+				ICEReceivingTimeout: 30,
+				ICERestartTimeout:    10,
+				EnableMonitoring:     true,
+			},
 		},
 		CORS: CORSConfig{
 			AllowedOrigins: []string{
