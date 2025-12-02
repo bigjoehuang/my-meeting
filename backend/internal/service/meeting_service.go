@@ -2,7 +2,6 @@ package service
 
 import (
 	"fmt"
-	"math/rand"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,6 +30,7 @@ type MeetingService interface {
 	EndMeeting(meetingID int64, userID int64) error
 	DeleteMeeting(id int64) error
 
+	// 邀请码相关方法（内部委托给 InvitationService，保持接口兼容性）
 	CreateInvitation(meetingID int64, maxUses int, expirationHours int, createdBy int64) (*model.Invitation, error)
 	GetInvitationByCode(code string) (*model.Invitation, error)
 	ValidateInvitation(code string) (*model.Invitation, error)
@@ -50,16 +50,20 @@ type MeetingService interface {
 
 // meetingService implements MeetingService interface
 type meetingService struct {
-	meetingRepo repository.MeetingRepository
-	userRepo    repository.UserRepository
+	meetingRepo      repository.MeetingRepository
+	userRepo         repository.UserRepository
+	invitationService InvitationService
 }
 
 // NewMeetingService creates a new instance of MeetingService
 func NewMeetingService(meetingRepo repository.MeetingRepository, userRepo repository.UserRepository) MeetingService {
-	return &meetingService{
+	service := &meetingService{
 		meetingRepo: meetingRepo,
 		userRepo:    userRepo,
 	}
+	// 创建 InvitationService
+	service.invitationService = NewInvitationService(meetingRepo)
+	return service
 }
 
 // CreateMeeting creates a new meeting
@@ -225,108 +229,33 @@ func (s *meetingService) DeleteMeeting(id int64) error {
 }
 
 // CreateInvitation creates a new invitation for a meeting
+// 委托给 InvitationService
 func (s *meetingService) CreateInvitation(meetingID int64, maxUses int, expirationHours int, createdBy int64) (*model.Invitation, error) {
-	meeting, err := s.GetMeetingByID(meetingID)
-	if err != nil {
-		return nil, err
-	}
-
-	if !meeting.IsActive {
-		return nil, ErrMeetingNotActive
-	}
-
-	// 生成4位数字邀请码，如果已存在则重试（最多重试10次）
-	var inviteCode string
-	maxRetries := 10
-	for i := 0; i < maxRetries; i++ {
-		inviteCode = generateInviteCode()
-		// 检查邀请码是否已存在
-		existing, err := s.meetingRepo.GetInvitationByCode(inviteCode)
-		if err != nil {
-			return nil, fmt.Errorf("failed to check invitation code: %w", err)
-		}
-		if existing == nil {
-			// 邀请码不存在，可以使用
-			break
-		}
-		// 如果已存在且是最后一次重试，返回错误
-		if i == maxRetries-1 {
-			return nil, fmt.Errorf("failed to generate unique invitation code after %d attempts", maxRetries)
-		}
-	}
-
-	expiresAt := time.Now().Add(time.Duration(expirationHours) * time.Hour)
-
-	invitation := &model.Invitation{
-		MeetingID:  meeting.ID,
-		InviteCode: inviteCode,
-		ExpiresAt:  expiresAt,
-		MaxUses:    maxUses,
-		UsedCount:  0,
-		IsActive:   true,
-		CreatedBy:  createdBy,
-	}
-
-	if err := s.meetingRepo.CreateInvitation(invitation); err != nil {
-		return nil, fmt.Errorf("failed to create invitation: %w", err)
-	}
-
-	return invitation, nil
+	return s.invitationService.CreateInvitation(meetingID, maxUses, expirationHours, createdBy)
 }
 
 // GetInvitationByCode retrieves an invitation by code
+// 委托给 InvitationService
 func (s *meetingService) GetInvitationByCode(code string) (*model.Invitation, error) {
-	if code == "" {
-		return nil, fmt.Errorf("invitation code cannot be empty")
-	}
-
-	invitation, err := s.meetingRepo.GetInvitationByCode(code)
-	if err != nil {
-		return nil, err
-	}
-	if invitation == nil {
-		return nil, ErrInvalidInviteCode
-	}
-
-	return invitation, nil
+	return s.invitationService.GetInvitationByCode(code)
 }
 
 // ValidateInvitation validates if an invitation is still usable
+// 委托给 InvitationService
 func (s *meetingService) ValidateInvitation(code string) (*model.Invitation, error) {
-	invitation, err := s.GetInvitationByCode(code)
-	if err != nil {
-		return nil, err
-	}
-
-	if !invitation.IsActive {
-		return nil, fmt.Errorf("invitation is not active")
-	}
-
-	if time.Now().After(invitation.ExpiresAt) {
-		return nil, ErrInviteCodeExpired
-	}
-
-	if invitation.MaxUses > 0 && invitation.UsedCount >= invitation.MaxUses {
-		return nil, fmt.Errorf("invitation has reached maximum uses")
-	}
-
-	return invitation, nil
+	return s.invitationService.ValidateInvitation(code)
 }
 
 // RevokeInvitation revokes an invitation
+// 委托给 InvitationService
 func (s *meetingService) RevokeInvitation(code string) error {
-	invitation, err := s.GetInvitationByCode(code)
-	if err != nil {
-		return err
-	}
-
-	invitation.IsActive = false
-	return s.meetingRepo.UpdateInvitation(invitation)
+	return s.invitationService.RevokeInvitation(code)
 }
 
 // IncrementInviteUsage increments the usage count of an invitation
+// 委托给 InvitationService
 func (s *meetingService) IncrementInviteUsage(code string) error {
-	return s.meetingRepo.IncrementInviteUsage(code)
+	return s.invitationService.IncrementInviteUsage(code)
 }
 
 // JoinMeeting adds a user to a meeting
@@ -603,10 +532,4 @@ func (s *meetingService) TransferHost(meetingID int64, currentHostUserID int64, 
 	return nil
 }
 
-// generateInviteCode generates a random 4-digit invite code
-func generateInviteCode() string {
-	seededRand := rand.New(rand.NewSource(time.Now().UnixNano()))
-	// 生成4位数字（1000-9999）
-	code := seededRand.Intn(9000) + 1000
-	return fmt.Sprintf("%04d", code)
-}
+// generateInviteCode 已移至 invitation_service.go

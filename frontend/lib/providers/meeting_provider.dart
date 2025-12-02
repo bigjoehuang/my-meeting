@@ -3,45 +3,49 @@ import '../models/meeting.dart';
 import '../services/api_service.dart';
 import '../services/signaling_service.dart';
 import '../services/webrtc_service.dart';
-import '../services/voice_activity_detector.dart';
 import '../utils/error_handler.dart';
+import 'meeting/voice_detection_mixin.dart';
+import 'meeting/participant_manager.dart';
+import 'meeting/host_controls.dart';
 
 /// 会议状态管理
-class MeetingProvider with ChangeNotifier {
+class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManagerMixin, HostControlsMixin {
   final ApiService _apiService;
   final SignalingService _signalingService;
   final WebRTCService _webrtcService;
-  final VoiceActivityDetector _voiceDetector = VoiceActivityDetector();
   
   // 暴露 webrtcService 供外部访问
   WebRTCService get webrtcService => _webrtcService;
-  
-  // 暴露语音检测器
-  VoiceActivityDetector get voiceDetector => _voiceDetector;
-  
-  // 当前说话者
-  int? _currentSpeaker;
-  int? get currentSpeaker => _currentSpeaker;
-
-  MeetingProvider(this._apiService, this._signalingService, this._webrtcService);
 
   // 公开访问服务（用于界面直接使用）
   SignalingService get signalingService => _signalingService;
+  @override
   ApiService get apiService => _apiService;
 
+  MeetingProvider(this._apiService, this._signalingService, this._webrtcService);
+
+  // 核心状态
   Meeting? _currentMeeting;
   Invitation? _currentInvitation;
-  List<Participant> _participants = [];
   bool _isLoading = false;
   String? _error;
   bool _isInMeeting = false;
 
+  // 覆盖混入中的抽象getter
+  @override
   Meeting? get currentMeeting => _currentMeeting;
+
+  // Getters
   Invitation? get currentInvitation => _currentInvitation;
-  List<Participant> get participants => _participants;
   bool get isLoading => _isLoading;
   String? get error => _error;
   bool get isInMeeting => _isInMeeting;
+
+  // 错误处理（供混入使用）
+  @override
+  void setError(String? error) {
+    _error = error;
+  }
 
   /// 创建会议
   Future<Meeting?> createMeeting(String title, {String description = '', int maxParticipants = 100}) async {
@@ -64,7 +68,7 @@ class MeetingProvider with ChangeNotifier {
       try {
         _currentInvitation = await _apiService.createInvitation(meeting.id);
       } catch (e) {
-        print('创建邀请码失败: $e');
+        debugPrint('创建邀请码失败: $e');
         // 不阻止会议创建，邀请码可以稍后手动创建
       }
       
@@ -160,13 +164,13 @@ class MeetingProvider with ChangeNotifier {
       await loadParticipants();
       
       // 如果第一次加载失败或参与者列表为空，再尝试一次
-      if (_participants.isEmpty) {
+      if (participants.isEmpty) {
         await Future.delayed(const Duration(milliseconds: 300));
         await loadParticipants();
       }
       
       // 设置语音活动检测
-      _setupVoiceDetection();
+      setupVoiceDetection(_webrtcService);
       
       _isInMeeting = true;
       _isLoading = false;
@@ -227,7 +231,7 @@ class MeetingProvider with ChangeNotifier {
       // 清理状态
       _currentMeeting = null;
       _currentInvitation = null;
-      _participants = [];
+      clearParticipants();
       _isInMeeting = false;
       
       _isLoading = false;
@@ -242,13 +246,14 @@ class MeetingProvider with ChangeNotifier {
   }
 
   /// 离开会议
+  @override
   Future<void> leaveMeeting() async {
     if (_currentMeeting != null) {
       // 发送离开会议的 API 请求（会触发系统消息）
       try {
         await _apiService.leaveMeeting(_currentMeeting!.id);
       } catch (e) {
-        print('离开会议 API 调用失败: $e');
+        debugPrint('离开会议 API 调用失败: $e');
         // 继续执行清理，不阻止离开
       }
     }
@@ -262,7 +267,7 @@ class MeetingProvider with ChangeNotifier {
     await _signalingService.disconnect();
     _currentMeeting = null;
     _currentInvitation = null;
-    _participants = [];
+    clearParticipants();
     _isInMeeting = false;
     notifyListeners();
   }
@@ -270,7 +275,7 @@ class MeetingProvider with ChangeNotifier {
   /// 获取当前用户是否被主持人禁言
   bool isMutedByHost(int? currentUserId) {
     if (_currentMeeting == null || currentUserId == null) return false;
-    final participant = _participants.firstWhere(
+    final participant = participants.firstWhere(
       (p) => p.userId == currentUserId,
       orElse: () => Participant(
         userId: currentUserId,
@@ -316,202 +321,9 @@ class MeetingProvider with ChangeNotifier {
   bool get isMuted => _webrtcService.isMuted;
   bool get isVideoOn => _webrtcService.isVideoOn;
 
-  /// 获取参与者列表
-  Future<void> loadParticipants() async {
-    if (_currentMeeting == null) {
-      return;
-    }
-
-    try {
-      // 同时检查会议状态
-      final meeting = await _apiService.getMeeting(_currentMeeting!.id);
-      
-      // 如果会议已结束，自动退出
-      if (!meeting.isActive) {
-        debugPrint('会议已结束，自动退出');
-        await leaveMeeting();
-        return;
-      }
-      
-      // 更新会议信息（包括状态）
-      _currentMeeting = meeting;
-      
-      final newParticipants = await _apiService.getParticipants(_currentMeeting!.id);
-      
-      // 创建现有参与者的映射（按 userId）以快速查找
-      final existingMap = <int, Participant>{};
-      for (final p in _participants) {
-        existingMap[p.userId] = p;
-      }
-      
-      // 合并新参与者列表，保留现有参与者的麦克风状态
-      final updatedParticipants = newParticipants.map((newP) {
-        final existing = existingMap[newP.userId];
-        if (existing != null) {
-          // 如果参与者已存在，保留其麦克风状态（除非新数据有更新）
-          return existing.isMuted != newP.isMuted || existing.isMutedByHost != newP.isMutedByHost
-              ? newP
-              : existing.copyWith(
-                  isMuted: newP.isMuted,
-                  isMutedByHost: newP.isMutedByHost,
-                );
-        }
-        // 新参与者，直接使用
-        return newP;
-      }).toList();
-      
-      // 检查是否有变化（新增、删除或状态变化）
-      bool hasChanges = updatedParticipants.length != _participants.length;
-      if (!hasChanges) {
-        // 检查每个参与者的状态是否有变化
-        for (final newP in updatedParticipants) {
-          final oldP = existingMap[newP.userId];
-          if (oldP == null || 
-              oldP.isMuted != newP.isMuted || 
-              oldP.isMutedByHost != newP.isMutedByHost ||
-              oldP.role != newP.role ||
-              oldP.username != newP.username ||
-              oldP.nickname != newP.nickname) {
-            hasChanges = true;
-            break;
-          }
-        }
-      }
-      
-      // 只在参与者真正变化时才更新并通知
-      if (hasChanges) {
-        _participants = updatedParticipants;
-        notifyListeners();
-      }
-    } catch (e) {
-      debugPrint('获取参与者列表失败: $e');
-      debugPrint('会议ID: ${_currentMeeting!.id}');
-      // 不显示错误，静默失败
-    }
-  }
-
-  /// 更新参与者的麦克风状态（通过 WebSocket 消息）
-  void updateParticipantMuteStatus(int userId, bool isMuted, {bool? byHost}) {
-    final index = _participants.indexWhere((p) => p.userId == userId);
-    if (index != -1) {
-      final participant = _participants[index];
-      final isMutedByHost = byHost == true ? isMuted : (byHost == false ? false : participant.isMutedByHost);
-      _participants[index] = participant.copyWith(
-        isMuted: isMuted,
-        isMutedByHost: isMutedByHost,
-      );
-      notifyListeners();
-    }
-  }
-
-  /// 更新参与者的信号强度（通过 WebSocket 消息）
-  void updateParticipantSignalStrength(int userId, int signalStrength) {
-    final index = _participants.indexWhere((p) => p.userId == userId);
-    if (index != -1) {
-      final participant = _participants[index];
-      _participants[index] = participant.copyWith(
-        signalStrength: signalStrength,
-      );
-      notifyListeners();
-    }
-  }
-
-  /// 通过 WebSocket 消息添加参与者（实时更新）
-  void addParticipantFromWebSocket({
-    required int userId,
-    required String username,
-    required String nickname,
-  }) {
-    // 检查是否已存在
-    if (_participants.any((p) => p.userId == userId)) {
-      // 如果已存在，只更新用户名和昵称（保留其他状态）
-      final index = _participants.indexWhere((p) => p.userId == userId);
-      if (index != -1) {
-        final existing = _participants[index];
-        _participants[index] = Participant(
-          userId: userId,
-          username: username,
-          nickname: nickname,
-          role: existing.role,
-          joinedAt: existing.joinedAt,
-          isMuted: existing.isMuted,
-          isMutedByHost: existing.isMutedByHost,
-        );
-        notifyListeners();
-      }
-      return;
-    }
-
-    // 判断是否是主持人
-    final isHost = _currentMeeting?.hostUserId == userId;
-    
-    // 添加新参与者（使用当前时间作为加入时间，后续API调用会更新）
-    _participants.add(Participant(
-      userId: userId,
-      username: username,
-      nickname: nickname,
-      role: isHost ? 'host' : 'participant',
-      joinedAt: DateTime.now(), // 临时时间，后续API调用会更新
-      isMuted: false,
-      isMutedByHost: false,
-    ));
-    
-    notifyListeners();
-    
-    // 异步获取完整信息（包括准确的加入时间、角色等）
-    if (_currentMeeting != null) {
-      loadParticipants().catchError((e) {
-        debugPrint('实时添加参与者后获取完整信息失败: $e');
-      });
-    }
-  }
-
-  /// 通过 WebSocket 消息移除参与者（实时更新）
-  void removeParticipantFromWebSocket(int userId) {
-    final index = _participants.indexWhere((p) => p.userId == userId);
-    if (index != -1) {
-      _participants.removeAt(index);
-      notifyListeners();
-    }
-  }
-
-  /// 控制参与者的麦克风（仅主持人）
-  Future<bool> controlParticipantMute(int userId, bool isMuted) async {
-    if (_currentMeeting == null) {
-      return false;
-    }
-
-    try {
-      await _apiService.controlParticipantMute(_currentMeeting!.id, userId, isMuted);
-      // 立即更新本地状态（标记为被主持人控制）
-      updateParticipantMuteStatus(userId, isMuted, byHost: true);
-      return true;
-    } catch (e) {
-      _error = ErrorHandler.getFriendlyMessage(e, '控制麦克风失败');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  /// 移除参会者（仅主持人）
-  Future<bool> removeParticipant(int userId) async {
-    if (_currentMeeting == null) {
-      return false;
-    }
-
-    try {
-      await _apiService.removeParticipant(_currentMeeting!.id, userId);
-      // 立即从本地列表中移除
-      removeParticipantFromWebSocket(userId);
-      return true;
-    } catch (e) {
-      _error = ErrorHandler.getFriendlyMessage(e, '移除参会者失败');
-      notifyListeners();
-      return false;
-    }
-  }
-
   /// 转交主持人身份（仅当前主持人）
+  /// 覆盖混入方法以更新本地会议信息
+  @override
   Future<bool> transferHost(int newHostUserId) async {
     if (_currentMeeting == null) {
       return false;
@@ -545,58 +357,6 @@ class MeetingProvider with ChangeNotifier {
     }
   }
 
-  /// 更新参与者的角色
-  void updateParticipantRole(int userId, String newRole) {
-    final index = _participants.indexWhere((p) => p.userId == userId);
-    if (index != -1) {
-      final participant = _participants[index];
-      _participants[index] = participant.copyWith(role: newRole);
-      notifyListeners();
-    }
-  }
-
-  // 用于控制是否应该刷新参与者列表（由 UI 控制）
-  bool _shouldRefreshParticipants = false;
-
-  /// 刷新参与者列表（定期调用）
-  void startParticipantsRefresh({bool shouldRefresh = false}) {
-    _shouldRefreshParticipants = shouldRefresh;
-    _refreshParticipantsIfNeeded();
-  }
-
-  void _refreshParticipantsIfNeeded() {
-    // 每15秒刷新一次参与者列表（仅在需要时），作为兜底机制
-    // 主要依赖 WebSocket 实时更新，定期刷新确保数据同步
-    Future.delayed(const Duration(seconds: 15), () {
-      if (_isInMeeting && _currentMeeting != null && _shouldRefreshParticipants) {
-        loadParticipants();
-        _refreshParticipantsIfNeeded(); // 继续检查
-      }
-    });
-  }
-
-  /// 停止刷新参与者列表
-  void stopParticipantsRefresh() {
-    _shouldRefreshParticipants = false;
-  }
-  
-  /// 设置语音活动检测
-  void _setupVoiceDetection() {
-    // 监听远程流变化
-    _webrtcService.remoteStreamsStream.listen((streams) {
-      // 当有新的远程流时，尝试将其添加到语音检测器
-      // 注意：需要将流与参与者ID关联
-      // 由于WebRTC流不直接包含用户ID，我们需要通过其他方式关联
-      // 这里暂时使用一个简化的方法
-    });
-    
-    // 监听说话者变化
-    _voiceDetector.speakingStream.listen((speakingUserId) {
-      _currentSpeaker = speakingUserId;
-      notifyListeners();
-    });
-  }
-
   /// 检查会议状态（用于重连后检查）
   Future<bool> checkMeetingStatus() async {
     if (_currentMeeting == null) {
@@ -613,5 +373,10 @@ class MeetingProvider with ChangeNotifier {
       return true;
     }
   }
-}
 
+  /// 更新会议信息（供参与者管理器使用）
+  @override
+  void updateMeeting(Meeting meeting) {
+    _currentMeeting = meeting;
+  }
+}

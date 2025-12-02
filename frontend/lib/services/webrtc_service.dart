@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'signaling_service.dart';
+import 'signaling/signaling_messages.dart';
 
 /// WebRTC 服务
 /// 管理 WebRTC 连接和媒体流

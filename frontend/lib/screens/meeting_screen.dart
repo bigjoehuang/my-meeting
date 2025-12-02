@@ -8,6 +8,7 @@ import '../models/meeting.dart';
 import '../providers/meeting_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/signaling_service.dart';
+import '../services/signaling/signaling_messages.dart';
 import '../services/network_service.dart';
 import '../models/message.dart';
 import '../widgets/avatar_widget.dart';
@@ -166,6 +167,49 @@ class _MeetingScreenState extends State<MeetingScreen> {
   String _startTimeText = ''; // 会议开始时间文本
   NetworkService? _networkService; // 网络状态服务
   bool _isNetworkConnected = true; // 网络连接状态
+
+  /// 重试发送消息
+  Future<void> _retrySendMessage(int messageId) async {
+    final index = _messages.indexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    
+    final message = _messages[index];
+    
+    // 更新状态为发送中
+    setState(() {
+      _messages[index] = message.copyWith(sendStatus: MessageSendStatus.sending);
+    });
+    
+    // 重新发送
+    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    final signalingService = meetingProvider.signalingService;
+    
+    try {
+      signalingService.sendChatMessage(message.content);
+      
+      try {
+        await meetingProvider.apiService.sendMessage(
+          widget.meeting.id,
+          SendMessageRequest(messageType: message.messageType, content: message.content),
+        );
+        
+        // 发送成功
+        setState(() {
+          _messages[index] = message.copyWith(sendStatus: MessageSendStatus.sent);
+        });
+      } catch (e) {
+        debugPrint('重试发送消息失败: $e');
+        setState(() {
+          _messages[index] = message.copyWith(sendStatus: MessageSendStatus.failed);
+        });
+      }
+    } catch (e) {
+      debugPrint('重试发送消息失败: $e');
+      setState(() {
+        _messages[index] = message.copyWith(sendStatus: MessageSendStatus.failed);
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -989,56 +1033,15 @@ class _MeetingScreenState extends State<MeetingScreen> {
             action: SnackBarAction(
               label: '重试',
               textColor: Colors.white,
-              onPressed: () => _retrySendMessage(tempId),
+              onPressed: () {
+                _retrySendMessage(tempId);
+              },
             ),
           ),
         );
       }
     }
     
-  }
-  
-  /// 重试发送消息
-  Future<void> _retrySendMessage(int messageId) async {
-    final index = _messages.indexWhere((m) => m.id == messageId);
-    if (index == -1) return;
-    
-    final message = _messages[index];
-    
-    // 更新状态为发送中
-    setState(() {
-      _messages[index] = message.copyWith(sendStatus: MessageSendStatus.sending);
-    });
-    
-    // 重新发送
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-    final signalingService = meetingProvider.signalingService;
-    
-    try {
-      signalingService.sendChatMessage(message.content);
-      
-      try {
-        await meetingProvider.apiService.sendMessage(
-          widget.meeting.id,
-          SendMessageRequest(messageType: message.messageType, content: message.content),
-        );
-        
-        // 发送成功
-        setState(() {
-          _messages[index] = message.copyWith(sendStatus: MessageSendStatus.sent);
-        });
-      } catch (e) {
-        debugPrint('重试发送消息失败: $e');
-        setState(() {
-          _messages[index] = message.copyWith(sendStatus: MessageSendStatus.failed);
-        });
-      }
-    } catch (e) {
-      debugPrint('重试发送消息失败: $e');
-      setState(() {
-        _messages[index] = message.copyWith(sendStatus: MessageSendStatus.failed);
-      });
-    }
   }
 
   /// 结束会议（仅主持人）
@@ -1233,7 +1236,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
         children: [
           // 主内容
           Scaffold(
-        appBar: _MeetingAppBar(
+            appBar: _MeetingAppBar(
         meetingTitle: widget.meeting.title,
         startTimeText: _startTimeText,
         showParticipants: _showParticipants,
@@ -1285,9 +1288,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
             ),
           );
         },
-      ),
-      // 使用 RepaintBoundary 隔离 body，避免频繁重绘
-      body: RepaintBoundary(
+            ),
+            // 使用 RepaintBoundary 隔离 body，避免频繁重绘
+            body: RepaintBoundary(
         child: LayoutBuilder(
           builder: (context, constraints) {
             // 使用 LayoutBuilder 确保布局稳定
@@ -1322,16 +1325,16 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ],
             );
           },
-        ),
-      ),
-        // 使用 RepaintBoundary 隔离 bottomNavigationBar，避免频繁重绘
-        bottomNavigationBar: RepaintBoundary(
-          child: ControlBar(
-            meeting: widget.meeting,
-            onEndMeeting: _endMeeting,
-            onLeaveMeeting: () => _leaveMeeting(isHost: false),
-          ),
-        ),
+            ),
+            ),
+            // 使用 RepaintBoundary 隔离 bottomNavigationBar，避免频繁重绘
+            bottomNavigationBar: RepaintBoundary(
+              child: ControlBar(
+                meeting: widget.meeting,
+                onEndMeeting: _endMeeting,
+                onLeaveMeeting: () => _leaveMeeting(isHost: false),
+              ),
+            ),
           ),
           // 网络状态指示器
           if (!_isNetworkConnected)
@@ -1361,7 +1364,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
       ),
     );
   }
+}
 
+  // _buildVideoArea 方法已移至其他组件或不再使用
   Widget _buildVideoArea(MeetingProvider meetingProvider) {
     // 视频功能已屏蔽，显示占位界面
     // final hasLocalStream = _localRenderer.srcObject != null;
@@ -1586,4 +1591,3 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   // _buildParticipantsArea 方法已移至 meeting/participants_area.dart 组件
 }
-

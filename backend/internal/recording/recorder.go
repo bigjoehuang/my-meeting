@@ -83,7 +83,7 @@ func (r *Recorder) AddTrack(peerID string, userID int64, track *webrtc.TrackRemo
 		PeerID:    peerID,
 		UserID:    userID,
 		TrackID:   track.ID(),
-		TrackKind: string(track.Kind()),
+		TrackKind: track.Kind().String(),
 		StartTime: time.Now(),
 	}
 	r.tracks[trackKey] = trackRecorder
