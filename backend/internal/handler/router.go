@@ -19,7 +19,9 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 	router.Use(middleware.ErrorHandlerMiddleware()) // Unified error handling
 
 	// Create signaling hub with chat and meeting services
+	// Use the SFU instance from service factory
 	signalingHub := signaling.NewHub(services.ChatService, services.MeetingService)
+	signalingHub.SetSFU(services.SFU) // Set SFU instance
 	go signalingHub.Run()
 
 	// Create handlers
@@ -63,6 +65,9 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 			meetingGroup.POST("/:id/participants/remove", meetingHandler.RemoveParticipant)     // Remove participant (host only)
 			meetingGroup.GET("/:id/recordings", recordingHandler.GetRecordings)
 			meetingGroup.GET("/:id/recordings/:recordingId", recordingHandler.GetRecording)
+			meetingGroup.POST("/:id/recordings/start", recordingHandler.StartRecording)   // Start recording (host only)
+			meetingGroup.POST("/:id/recordings/stop", recordingHandler.StopRecording)     // Stop recording (host only)
+			meetingGroup.GET("/:id/recordings/status", recordingHandler.GetRecordingStatus) // Get recording status
 			meetingGroup.GET("/user/active", meetingHandler.GetUserActiveMeeting)
 		}
 

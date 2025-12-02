@@ -6,6 +6,7 @@ import (
 
 	"github.com/pion/webrtc/v3"
 	"meeting-app/internal/config"
+	"meeting-app/internal/recording"
 )
 
 // Room 表示一个会议房间
@@ -17,6 +18,7 @@ type Room struct {
 	Peers     map[string]*Peer        // 房间中的所有 Peer（参与者），key 是 Peer ID
 	mu        sync.RWMutex            // 读写锁，保证并发安全
 	config    webrtc.Configuration    // WebRTC 配置，包含 STUN/TURN 服务器信息
+	recorder  *recording.Recorder     // 录制器（如果正在录制）
 }
 
 // NewRoom 创建一个新的房间
@@ -112,6 +114,20 @@ func (r *Room) GetPeers() []*Peer {
 	return peers
 }
 
+// SetRecorder sets the recorder for this room
+func (r *Room) SetRecorder(rec *recording.Recorder) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.recorder = rec
+}
+
+// GetRecorder returns the recorder for this room
+func (r *Room) GetRecorder() *recording.Recorder {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.recorder
+}
+
 // ForwardTrack 将来自一个 Peer 的媒体流转发给房间中的其他所有 Peer
 // 这是 SFU 的核心功能：选择性转发
 // 
@@ -121,6 +137,7 @@ func (r *Room) GetPeers() []*Peer {
 // 3. SFU 为房间中的其他每个 Peer（客户端 B、C、D...）创建本地轨道
 // 4. SFU 将接收到的 RTP 数据包转发给每个 Peer 的本地轨道
 // 5. 每个客户端收到其他客户端的独立媒体流
+// 6. 如果正在录制，同时将媒体流发送到录制器
 //
 // 参数：
 //   - sourcePeerID: 发送媒体流的 Peer ID（源 Peer）
@@ -128,6 +145,17 @@ func (r *Room) GetPeers() []*Peer {
 //   - receiver: RTP 接收器
 func (r *Room) ForwardTrack(sourcePeerID string, track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
 	log.Printf("Forwarding track %s (kind: %s) from peer %s to other peers", track.ID(), track.Kind(), sourcePeerID)
+	
+	// Check if recording is active and add track to recorder
+	r.mu.RLock()
+	rec := r.recorder
+	sourcePeer, hasPeer := r.Peers[sourcePeerID]
+	r.mu.RUnlock()
+	
+	if rec != nil && rec.IsActive() && hasPeer && track.Kind() == webrtc.RTPCodecTypeAudio {
+		// Only record audio tracks
+		rec.AddTrack(sourcePeerID, sourcePeer.UserID, track)
+	}
 	
 	// 获取需要转发到的所有其他 Peer（不包括发送者自己）
 	r.mu.RLock()

@@ -2,9 +2,13 @@ package service
 
 import (
 	"fmt"
+	"path/filepath"
 
+	"meeting-app/internal/config"
 	"meeting-app/internal/model"
+	"meeting-app/internal/recording"
 	"meeting-app/internal/repository"
+	"meeting-app/internal/sfu"
 )
 
 // ChatService defines the interface for chat business logic
@@ -16,6 +20,9 @@ type ChatService interface {
 
 // RecordingService defines the interface for recording business logic
 type RecordingService interface {
+	StartRecording(meetingID int64, userID int64) error
+	StopRecording(meetingID int64, userID int64) (*model.Recording, error)
+	GetRecordingStatus(meetingID int64) (bool, error)
 	CreateRecording(meetingID int64, fileURL string, fileSize int64, duration int, createdBy int64) (*model.Recording, error)
 	GetRecordings(meetingID int64) ([]*model.Recording, error)
 	GetRecordingByID(id int64) (*model.Recording, error)
@@ -35,6 +42,8 @@ type recordingService struct {
 	recordingRepo repository.RecordingRepository
 	meetingRepo   repository.MeetingRepository
 	userRepo      repository.UserRepository
+	recordingMgr  *recording.Manager
+	sfu           *sfu.SFU
 }
 
 // NewChatService creates a new instance of ChatService
@@ -47,11 +56,24 @@ func NewChatService(chatRepo repository.ChatRepository, meetingRepo repository.M
 }
 
 // NewRecordingService creates a new instance of RecordingService
-func NewRecordingService(recordingRepo repository.RecordingRepository, meetingRepo repository.MeetingRepository, userRepo repository.UserRepository) RecordingService {
+func NewRecordingService(recordingRepo repository.RecordingRepository, meetingRepo repository.MeetingRepository, userRepo repository.UserRepository, sfuInstance *sfu.SFU) RecordingService {
+	cfg := config.GetConfig()
+	storagePath := cfg.Recording.StoragePath
+	if storagePath == "" {
+		storagePath = "./recordings"
+	}
+	// Convert to absolute path
+	absPath, err := filepath.Abs(storagePath)
+	if err != nil {
+		absPath = storagePath
+	}
+	
 	return &recordingService{
 		recordingRepo: recordingRepo,
 		meetingRepo:   meetingRepo,
 		userRepo:      userRepo,
+		recordingMgr:  recording.NewManager(absPath),
+		sfu:           sfuInstance,
 	}
 }
 
@@ -240,4 +262,110 @@ func (s *recordingService) DeleteRecording(id int64) error {
 	}
 
 	return s.recordingRepo.DeleteRecording(recording.ID)
+}
+
+// StartRecording starts recording for a meeting (host only)
+func (s *recordingService) StartRecording(meetingID int64, userID int64) error {
+	// Get meeting to verify user is host
+	meeting, err := s.meetingRepo.GetMeetingByID(meetingID)
+	if err != nil {
+		return err
+	}
+	if meeting == nil {
+		return ErrMeetingNotFound
+	}
+
+	// Check if user is the host
+	if meeting.HostUserID != userID {
+		return fmt.Errorf("only the host can start recording")
+	}
+
+	// Check if meeting is active
+	if !meeting.IsActive {
+		return ErrMeetingNotActive
+	}
+
+	// Check if already recording
+	meetingUUID := meeting.MeetingID.String()
+	if s.recordingMgr.IsRecording(meetingUUID) {
+		return fmt.Errorf("recording is already in progress")
+	}
+
+	// Start recording
+	recorder, err := s.recordingMgr.StartRecording(fmt.Sprintf("%d", meetingID), meetingUUID)
+	if err != nil {
+		return fmt.Errorf("failed to start recording: %w", err)
+	}
+
+	// Set recorder in SFU room
+	room, ok := s.sfu.GetRoom(meetingUUID)
+	if ok {
+		room.SetRecorder(recorder)
+	}
+
+	return nil
+}
+
+// StopRecording stops recording for a meeting (host only)
+func (s *recordingService) StopRecording(meetingID int64, userID int64) (*model.Recording, error) {
+	// Get meeting to verify user is host
+	meeting, err := s.meetingRepo.GetMeetingByID(meetingID)
+	if err != nil {
+		return nil, err
+	}
+	if meeting == nil {
+		return nil, ErrMeetingNotFound
+	}
+
+	// Check if user is the host
+	if meeting.HostUserID != userID {
+		return nil, fmt.Errorf("only the host can stop recording")
+	}
+
+	// Stop recording
+	meetingUUID := meeting.MeetingID.String()
+	recorder, err := s.recordingMgr.StopRecording(meetingUUID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to stop recording: %w", err)
+	}
+
+	// Clear recorder from SFU room
+	room, ok := s.sfu.GetRoom(meetingUUID)
+	if ok {
+		room.SetRecorder(nil)
+	}
+
+	// Create recording record in database
+	fileURL := recorder.GetFilepath()
+	fileSize := recorder.GetFileSize()
+	duration := recorder.GetDuration()
+
+	recording := &model.Recording{
+		MeetingID:   meeting.ID,
+		FileURL:     fileURL,
+		FileSize:    fileSize,
+		Duration:    duration,
+		CreatedBy:   userID,
+		IsAvailable: true,
+	}
+
+	if err := s.recordingRepo.CreateRecording(recording); err != nil {
+		return nil, fmt.Errorf("failed to save recording record: %w", err)
+	}
+
+	return recording, nil
+}
+
+// GetRecordingStatus returns whether a meeting is being recorded
+func (s *recordingService) GetRecordingStatus(meetingID int64) (bool, error) {
+	meeting, err := s.meetingRepo.GetMeetingByID(meetingID)
+	if err != nil {
+		return false, err
+	}
+	if meeting == nil {
+		return false, ErrMeetingNotFound
+	}
+
+	meetingUUID := meeting.MeetingID.String()
+	return s.recordingMgr.IsRecording(meetingUUID), nil
 }

@@ -53,6 +53,13 @@ func (h *Hub) GetSFU() *sfu.SFU {
 	return h.sfu
 }
 
+// SetSFU sets the SFU instance
+func (h *Hub) SetSFU(sfuInstance *sfu.SFU) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.sfu = sfuInstance
+}
+
 // Run starts the hub
 func (h *Hub) Run() {
 	for {

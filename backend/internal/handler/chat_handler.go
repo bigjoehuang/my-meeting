@@ -158,3 +158,66 @@ func (h *RecordingHandler) GetRecording(c *gin.Context) {
 
 	middleware.SuccessResponse(c, 200, "success", recording)
 }
+
+// StartRecording starts recording for a meeting (host only)
+func (h *RecordingHandler) StartRecording(c *gin.Context) {
+	if !requireAuth(c) {
+		return
+	}
+	userID := getUserID(c)
+
+	meetingID, err := parseMeetingID(c)
+	if err != nil {
+		return
+	}
+
+	if err := h.recordingService.StartRecording(meetingID, userID); err != nil {
+		middleware.ErrorResponse(c, err)
+		return
+	}
+
+	middleware.SuccessResponse(c, 200, "Recording started successfully", gin.H{
+		"meeting_id": meetingID,
+		"status":     "recording",
+	})
+}
+
+// StopRecording stops recording for a meeting (host only)
+func (h *RecordingHandler) StopRecording(c *gin.Context) {
+	if !requireAuth(c) {
+		return
+	}
+	userID := getUserID(c)
+
+	meetingID, err := parseMeetingID(c)
+	if err != nil {
+		return
+	}
+
+	recording, err := h.recordingService.StopRecording(meetingID, userID)
+	if err != nil {
+		middleware.ErrorResponse(c, err)
+		return
+	}
+
+	middleware.SuccessResponse(c, 200, "Recording stopped successfully", recording)
+}
+
+// GetRecordingStatus returns the recording status for a meeting
+func (h *RecordingHandler) GetRecordingStatus(c *gin.Context) {
+	meetingID, err := parseMeetingID(c)
+	if err != nil {
+		return
+	}
+
+	isRecording, err := h.recordingService.GetRecordingStatus(meetingID)
+	if err != nil {
+		middleware.ErrorResponse(c, err)
+		return
+	}
+
+	middleware.SuccessResponse(c, 200, "success", gin.H{
+		"meeting_id":  meetingID,
+		"is_recording": isRecording,
+	})
+}

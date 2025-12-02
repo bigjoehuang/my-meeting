@@ -38,3 +38,6 @@ cors:
 log:
   level: info  # debug, info, warn, error
   format: text # text (for development) or json (for production)
+
+recording:
+  storage_path: ./recordings  # 录制文件存储路径

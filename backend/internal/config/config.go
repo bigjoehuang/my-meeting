@@ -17,6 +17,7 @@ type Config struct {
 	WebRTC   WebRTCConfig   `mapstructure:"webrtc"`
 	CORS     CORSConfig     `mapstructure:"cors"`
 	Log      LogConfig      `mapstructure:"log"`
+	Recording RecordingConfig `mapstructure:"recording"`
 }
 
 // ServerConfig holds server configuration
@@ -65,6 +66,11 @@ type CORSConfig struct {
 type LogConfig struct {
 	Level  string `mapstructure:"level"`  // debug, info, warn, error
 	Format string `mapstructure:"format"` // json, text
+}
+
+// RecordingConfig holds recording configuration
+type RecordingConfig struct {
+	StoragePath string `mapstructure:"storage_path"` // Path to store recording files
 }
 
 var globalConfig *Config
@@ -165,6 +171,9 @@ func setDefaults() {
 	// Log defaults
 	viper.SetDefault("log.level", "info")
 	viper.SetDefault("log.format", "text") // text for development, json for production
+
+	// Recording defaults
+	viper.SetDefault("recording.storage_path", "./recordings")
 }
 
 // overrideWithEnv overrides config with environment variables
@@ -235,6 +244,9 @@ func getDefaultConfig() *Config {
 		Log: LogConfig{
 			Level:  "info",
 			Format: "text",
+		},
+		Recording: RecordingConfig{
+			StoragePath: "./recordings",
 		},
 	}
 }
