@@ -24,10 +24,29 @@ type MeetingRepository interface {
 
 	AddParticipant(participant *model.MeetingParticipant) error
 	GetParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
+	GetParticipantsWithUsers(meetingID int64) ([]*ParticipantWithUser, error)
 	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
 	GetActiveParticipantByUserID(userID int64) (*model.MeetingParticipant, error)
 	RemoveParticipant(id int64) error
 	UpdateParticipant(participant *model.MeetingParticipant) error
+}
+
+// ParticipantWithUser contains participant information with user details
+// This is used for optimized JOIN queries to avoid N+1 problem
+type ParticipantWithUser struct {
+	// Participant fields
+	ParticipantID int64        `db:"participant_id"`
+	MeetingID     int64        `db:"meeting_id"`
+	UserID        int64        `db:"user_id"`
+	JoinTime      time.Time    `db:"join_time"`
+	LeaveTime     sql.NullTime `db:"leave_time"`
+	Role          string       `db:"role"`
+	IsActive      bool         `db:"is_active"`
+	// User fields
+	Username  string `db:"username"`
+	Email     string `db:"email"`
+	Nickname  string `db:"nickname"`
+	AvatarURL string `db:"avatar_url"`
 }
 
 // meetingRepository implements MeetingRepository interface
@@ -324,6 +343,62 @@ func (r *meetingRepository) GetParticipants(meetingID int64) ([]*model.MeetingPa
 		participant := &model.MeetingParticipant{}
 		err := rows.Scan(&participant.ID, &participant.MeetingID, &participant.UserID,
 			&participant.JoinTime, &participant.LeaveTime, &participant.Role, &participant.IsActive)
+		if err != nil {
+			return nil, err
+		}
+		participants = append(participants, participant)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return participants, nil
+}
+
+// GetParticipantsWithUsers retrieves all participants with their user information using a JOIN query
+// This method eliminates the N+1 query problem by fetching all data in a single query
+func (r *meetingRepository) GetParticipantsWithUsers(meetingID int64) ([]*ParticipantWithUser, error) {
+	query := `
+		SELECT 
+			mp.id AS participant_id,
+			mp.meeting_id,
+			mp.user_id,
+			mp.join_time,
+			mp.leave_time,
+			mp.role,
+			mp.is_active,
+			u.username,
+			u.email,
+			u.nickname,
+			u.avatar_url
+		FROM meeting_participants mp
+		INNER JOIN users u ON mp.user_id = u.id
+		WHERE mp.meeting_id = $1 AND mp.is_active = true
+		ORDER BY mp.join_time`
+
+	rows, err := r.db.Query(query, meetingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var participants []*ParticipantWithUser
+	for rows.Next() {
+		participant := &ParticipantWithUser{}
+		err := rows.Scan(
+			&participant.ParticipantID,
+			&participant.MeetingID,
+			&participant.UserID,
+			&participant.JoinTime,
+			&participant.LeaveTime,
+			&participant.Role,
+			&participant.IsActive,
+			&participant.Username,
+			&participant.Email,
+			&participant.Nickname,
+			&participant.AvatarURL,
+		)
 		if err != nil {
 			return nil, err
 		}

@@ -16,6 +16,7 @@ type Config struct {
 	JWT      JWTConfig      `mapstructure:"jwt"`
 	WebRTC   WebRTCConfig   `mapstructure:"webrtc"`
 	CORS     CORSConfig     `mapstructure:"cors"`
+	Log      LogConfig      `mapstructure:"log"`
 }
 
 // ServerConfig holds server configuration
@@ -58,6 +59,12 @@ type CORSConfig struct {
 	AllowedOrigins  []string `mapstructure:"allowed_origins"`
 	AllowCredentials bool    `mapstructure:"allow_credentials"`
 	MaxAge          int      `mapstructure:"max_age"`
+}
+
+// LogConfig holds logging configuration
+type LogConfig struct {
+	Level  string `mapstructure:"level"`  // debug, info, warn, error
+	Format string `mapstructure:"format"` // json, text
 }
 
 var globalConfig *Config
@@ -154,6 +161,10 @@ func setDefaults() {
 	})
 	viper.SetDefault("cors.allow_credentials", true)
 	viper.SetDefault("cors.max_age", 86400)
+
+	// Log defaults
+	viper.SetDefault("log.level", "info")
+	viper.SetDefault("log.format", "text") // text for development, json for production
 }
 
 // overrideWithEnv overrides config with environment variables
@@ -220,6 +231,10 @@ func getDefaultConfig() *Config {
 			},
 			AllowCredentials: true,
 			MaxAge:           86400,
+		},
+		Log: LogConfig{
+			Level:  "info",
+			Format: "text",
 		},
 	}
 }

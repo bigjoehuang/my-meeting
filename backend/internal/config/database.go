@@ -3,10 +3,10 @@ package config
 import (
 	"database/sql"
 	"fmt"
-	"log"
 	"time"
 
 	_ "github.com/lib/pq"
+	"meeting-app/internal/logger"
 )
 
 // LoadDatabaseConfig loads database configuration from unified config
@@ -37,6 +37,10 @@ func ConnectDatabase(config *DatabaseConfig) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
 
-	log.Println("Successfully connected to database")
+	logger.WithFields(map[string]interface{}{
+		"host":     config.Host,
+		"port":     config.Port,
+		"database": config.DBName,
+	}).Info("Successfully connected to database")
 	return db, nil
 }

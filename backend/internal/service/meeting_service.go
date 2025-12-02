@@ -457,61 +457,43 @@ func (s *meetingService) GetMeetingParticipantsWithUsers(meetingID int64) ([]*Pa
 }
 
 // GetMeetingParticipantsWithUsersAndMuteStatus retrieves all participants with user information and mute status
+// This method uses an optimized JOIN query to avoid N+1 query problem
 func (s *meetingService) GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool, getMutedByHostStatus func(meetingUUID string, userID int64) bool) ([]*ParticipantInfo, error) {
-	participants, err := s.GetMeetingParticipants(meetingID)
+	// Use optimized JOIN query to get participants with user info in a single query
+	participantsWithUsers, err := s.meetingRepo.GetParticipantsWithUsers(meetingID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Get meeting to get meeting UUID
+	// Get meeting to get meeting UUID (needed for mute status functions)
 	meeting, err := s.GetMeetingByID(meetingID)
 	if err != nil {
 		return nil, err
 	}
 
-	result := make([]*ParticipantInfo, 0, len(participants))
-	for _, p := range participants {
-		user, err := s.userRepo.GetByID(p.UserID)
-		if err != nil {
-			// If user not found, still include participant with minimal info
-			info := &ParticipantInfo{
-				UserID:        p.UserID,
-				Username:      "",
-				Nickname:      "",
-				Role:          p.Role,
-				JoinTime:      p.JoinTime,
-				IsMuted:       false,
-				IsMutedByHost: false,
-			}
-			// Get mute status if function provided
-			if getMuteStatus != nil {
-				info.IsMuted = getMuteStatus(meeting.MeetingID.String(), p.UserID)
-			}
-			// Get muted by host status if function provided
-			if getMutedByHostStatus != nil {
-				info.IsMutedByHost = getMutedByHostStatus(meeting.MeetingID.String(), p.UserID)
-			}
-			result = append(result, info)
-			continue
-		}
-
+	meetingUUID := meeting.MeetingID.String()
+	result := make([]*ParticipantInfo, 0, len(participantsWithUsers))
+	
+	for _, p := range participantsWithUsers {
 		info := &ParticipantInfo{
 			UserID:        p.UserID,
-			Username:      user.Username,
-			Nickname:      user.Nickname,
+			Username:      p.Username,
+			Nickname:      p.Nickname,
 			Role:          p.Role,
 			JoinTime:      p.JoinTime,
 			IsMuted:       false,
 			IsMutedByHost: false,
 		}
+		
 		// Get mute status if function provided
 		if getMuteStatus != nil {
-			info.IsMuted = getMuteStatus(meeting.MeetingID.String(), p.UserID)
+			info.IsMuted = getMuteStatus(meetingUUID, p.UserID)
 		}
 		// Get muted by host status if function provided
 		if getMutedByHostStatus != nil {
-			info.IsMutedByHost = getMutedByHostStatus(meeting.MeetingID.String(), p.UserID)
+			info.IsMutedByHost = getMutedByHostStatus(meetingUUID, p.UserID)
 		}
+		
 		result = append(result, info)
 	}
 

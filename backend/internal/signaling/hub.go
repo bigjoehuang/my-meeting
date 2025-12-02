@@ -1,9 +1,9 @@
 package signaling
 
 import (
-	"log"
 	"sync"
 
+	"meeting-app/internal/logger"
 	"meeting-app/internal/sfu"
 	"meeting-app/internal/service"
 )
@@ -79,8 +79,11 @@ func (h *Hub) registerClient(client *Client) {
 	}
 	h.meetings[client.MeetingID][client] = true
 
-	log.Printf("Client registered: UserID=%d, MeetingID=%s, Total=%d",
-		client.UserID, client.MeetingID, len(h.meetings[client.MeetingID]))
+	logger.WithFields(map[string]interface{}{
+		"user_id":    client.UserID,
+		"meeting_id": client.MeetingID,
+		"total":      len(h.meetings[client.MeetingID]),
+	}).Info("Client registered")
 
 	// Send join notification to other clients in the meeting
 	joinMessage := &Message{
@@ -180,8 +183,11 @@ func (h *Hub) unregisterClient(client *Client) {
 				delete(h.meetings, client.MeetingID)
 			}
 
-			log.Printf("Client unregistered: UserID=%d, MeetingID=%s, Remaining=%d",
-				client.UserID, client.MeetingID, len(clients))
+			logger.WithFields(map[string]interface{}{
+				"user_id":   client.UserID,
+				"meeting_id": client.MeetingID,
+				"remaining": len(clients),
+			}).Info("Client unregistered")
 		}
 	}
 }
@@ -395,8 +401,11 @@ func (h *Hub) RemoveParticipant(meetingID string, targetUserID int64, hostUserID
 		delete(h.meetings, meetingID)
 	}
 
-	log.Printf("Participant removed: UserID=%d, MeetingID=%s, Remaining=%d",
-		targetUserID, meetingID, len(clients))
+	logger.WithFields(map[string]interface{}{
+		"user_id":   targetUserID,
+		"meeting_id": meetingID,
+		"remaining": len(clients),
+	}).Info("Participant removed")
 
 	return true
 }

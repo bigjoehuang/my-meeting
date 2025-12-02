@@ -2,9 +2,9 @@ package app
 
 import (
 	"database/sql"
-	"log"
 
 	"meeting-app/internal/config"
+	"meeting-app/internal/logger"
 	"meeting-app/internal/repository"
 )
 
@@ -45,7 +45,7 @@ func InitDatabase() (*Database, error) {
 		RecordingRepository: recordingRepo,
 	}
 
-	log.Println("Database initialized successfully")
+	logger.Info("Database initialized successfully")
 	return database, nil
 }
 

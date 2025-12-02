@@ -34,3 +34,7 @@ cors:
     - http://127.0.0.1:8080
   allow_credentials: true
   max_age: 86400
+
+log:
+  level: info  # debug, info, warn, error
+  format: text # text (for development) or json (for production)

@@ -1,13 +1,13 @@
 package middleware
 
 import (
-	"log"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"meeting-app/internal/logger"
 )
 
-// LoggerMiddleware provides request/response logging with enhanced information
+// LoggerMiddleware provides request/response logging with enhanced information using structured logging
 func LoggerMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Start timer
@@ -29,42 +29,45 @@ func LoggerMiddleware() gin.HandlerFunc {
 			path = path + "?" + raw
 		}
 
-		// Color code based on status
-		var statusColor string
-		switch {
-		case statusCode >= 200 && statusCode < 300:
-			statusColor = "\033[32m" // Green
-		case statusCode >= 300 && statusCode < 400:
-			statusColor = "\033[33m" // Yellow
-		case statusCode >= 400 && statusCode < 500:
-			statusColor = "\033[31m" // Red
-		default:
-			statusColor = "\033[35m" // Magenta
-		}
-		resetColor := "\033[0m"
+		// Create structured log entry
+		entry := logger.WithFields(map[string]interface{}{
+			"status_code": statusCode,
+			"method":      method,
+			"path":        path,
+			"ip":          clientIP,
+			"latency":     latency.String(),
+			"latency_ms":  latency.Milliseconds(),
+			"user_agent":  c.Request.UserAgent(),
+		})
 
-		// Log request with enhanced information
-		log.Printf("%s[%d]%s %s %s %s %v %s",
-			statusColor,
-			statusCode,
-			resetColor,
-			clientIP,
-			method,
-			path,
-			latency,
-			c.Request.UserAgent(),
-		)
+		// Add request size if available
+		if c.Request.ContentLength > 0 {
+			entry = entry.WithField("request_size", c.Request.ContentLength)
+		}
+
+		// Add user ID if authenticated
+		if userID := c.GetInt64("user_id"); userID > 0 {
+			entry = entry.WithField("user_id", userID)
+		}
+
+		// Log based on status code
+		switch {
+		case statusCode >= 500:
+			entry.Error("HTTP Request")
+		case statusCode >= 400:
+			entry.Warn("HTTP Request")
+		default:
+			entry.Info("HTTP Request")
+		}
 
 		// Log errors if any
 		if len(c.Errors) > 0 {
 			for _, err := range c.Errors {
-				log.Printf("  Error: %v", err)
+				logger.WithError(err).WithFields(map[string]interface{}{
+					"path": path,
+					"ip":   clientIP,
+				}).Error("Request error")
 			}
-		}
-
-		// Log request body size if available
-		if c.Request.ContentLength > 0 {
-			log.Printf("  Request size: %d bytes", c.Request.ContentLength)
 		}
 	}
 }
