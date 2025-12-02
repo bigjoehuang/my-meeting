@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 import 'services/auth_service.dart';
 import 'services/api_service.dart';
 import 'services/signaling_service.dart';
+import 'services/settings_service.dart';
 import 'services/webrtc_service.dart';
 import 'providers/auth_provider.dart';
 import 'providers/meeting_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
+import 'config/api_config.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +25,11 @@ void main() async {
     // 其他错误正常处理
     FlutterError.presentError(details);
   };
+
+  // 初始化设置服务并加载服务器地址
+  final settingsService = SettingsService();
+  final serverBaseUrl = await settingsService.getServerBaseUrl();
+  ApiConfig.setBaseUrl(serverBaseUrl);
 
   // 初始化服务
   final authService = AuthService();
@@ -42,6 +49,8 @@ void main() async {
         ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProvider.value(value: meetingProvider),
         Provider.value(value: apiService),
+        Provider.value(value: signalingService),
+        Provider.value(value: settingsService),
       ],
       child: const MyApp(),
     ),

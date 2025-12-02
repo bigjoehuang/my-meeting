@@ -56,6 +56,7 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 			meetingGroup.POST("/join", meetingHandler.JoinMeeting) // Must be before /:id routes
 			meetingGroup.POST("/leave", meetingHandler.LeaveMeeting) // Must be before /:id routes
 			meetingGroup.GET("/:id", meetingHandler.GetMeeting)
+			meetingGroup.POST("/:id/end", meetingHandler.EndMeeting) // End meeting (host only)
 			meetingGroup.POST("/:id/invitations", meetingHandler.CreateInvitation)
 			meetingGroup.GET("/:id/participants", meetingHandler.GetMeetingParticipants)
 			meetingGroup.GET("/:id/recordings", recordingHandler.GetRecordings)

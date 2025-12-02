@@ -5,6 +5,7 @@ import '../providers/meeting_provider.dart';
 import 'create_meeting_screen.dart';
 import 'join_meeting_screen.dart';
 import 'meeting_screen.dart';
+import 'settings_screen.dart';
 
 /// 主页界面
 class HomeScreen extends StatelessWidget {
@@ -21,6 +22,17 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('会议应用'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const SettingsScreen(),
+                ),
+              );
+            },
+            tooltip: '设置',
+          ),
           PopupMenuButton<String>(
             itemBuilder: (context) => [
               PopupMenuItem<String>(

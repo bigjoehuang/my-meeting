@@ -13,6 +13,11 @@ class ApiService {
   final AuthService _authService;
 
   ApiService(this._authService) {
+    _initDio();
+  }
+
+  /// 初始化 Dio 实例
+  void _initDio() {
     _dio = Dio(BaseOptions(
       baseUrl: ApiConfig.apiBaseUrl,
       connectTimeout: const Duration(seconds: 10),
@@ -39,6 +44,11 @@ class ApiService {
         handler.next(error);
       },
     ));
+  }
+
+  /// 重新初始化 Dio（当服务器地址改变时调用）
+  void reinitialize() {
+    _initDio();
   }
 
   /// 用户注册
@@ -247,6 +257,38 @@ class ApiService {
       debugPrint('获取用户当前会议失败: $e');
       // 不抛出异常，返回 null 表示用户不在任何会议中
       return null;
+    }
+  }
+
+  /// 结束会议（仅主持人）
+  Future<void> endMeeting(int meetingId) async {
+    try {
+      final response = await _dio.post(ApiConfig.endMeetingEndpoint(meetingId));
+      if (response.data['code'] == 200 || response.statusCode == 200) {
+        return;
+      }
+      throw Exception(response.data['message'] ?? '结束会议失败');
+    } catch (e) {
+      // 详细错误处理，提取后端返回的具体错误信息
+      if (e is DioException) {
+        debugPrint('结束会议 API 调用失败: $e');
+        debugPrint('  - 状态码: ${e.response?.statusCode}');
+        debugPrint('  - 响应数据: ${e.response?.data}');
+        debugPrint('  - 请求路径: ${e.requestOptions.path}');
+        debugPrint('  - 会议ID: $meetingId');
+        
+        // 尝试提取后端返回的错误消息
+        if (e.response?.data != null) {
+          final errorData = e.response!.data;
+          if (errorData is Map<String, dynamic>) {
+            final message = errorData['message'] ?? errorData['error'] ?? '结束会议失败';
+            throw Exception('$message${errorData['error'] != null ? '\n\n错误详情: ${errorData['error']}' : ''}');
+          }
+        }
+        // 如果没有详细的错误信息，使用 DioException 的默认消息
+        throw Exception('结束会议失败: ${e.message ?? e.toString()}');
+      }
+      throw Exception('结束会议失败: ${e.toString()}');
     }
   }
 

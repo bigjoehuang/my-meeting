@@ -8,6 +8,7 @@ help:
 	@echo "可用的命令:"
 	@echo "  make build              - 编译项目"
 	@echo "  make run                - 运行服务器"
+	@echo "  make dev                - 开发模式（热加载）"
 	@echo "  make test-api           - 运行 API 测试 (Python)"
 	@echo "  make test-api-sh        - 运行 API 测试 (Bash)"
 	@echo "  make test-api-py        - 运行 API 测试 (Python)"
@@ -24,6 +25,15 @@ build:
 run:
 	@echo "启动服务器..."
 	@go run cmd/server/main.go
+
+# 开发模式（热加载）
+dev:
+	@echo "启动开发模式（热加载）..."
+	@if ! command -v air > /dev/null 2>&1; then \
+		echo "❌ air 未安装，正在安装..."; \
+		go install github.com/air-verse/air@latest; \
+	fi
+	@air
 
 # 运行 API 测试 (默认使用 Python)
 test-api: test-api-py

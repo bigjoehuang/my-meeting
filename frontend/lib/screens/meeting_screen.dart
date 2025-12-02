@@ -34,6 +34,7 @@ class _WaitingView extends StatelessWidget {
 /// AppBar（独立的 Widget，避免频繁重建）
 class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String meetingTitle;
+  final String? durationText;
   final bool showParticipants;
   final bool showChat;
   final int unreadMessageCount;
@@ -43,6 +44,7 @@ class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   const _MeetingAppBar({
     required this.meetingTitle,
+    this.durationText,
     required this.showParticipants,
     required this.showChat,
     required this.unreadMessageCount,
@@ -54,7 +56,21 @@ class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
-      title: Text(meetingTitle),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(meetingTitle),
+          if (durationText != null)
+            Text(
+              durationText!,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.normal,
+              ),
+            ),
+        ],
+      ),
       actions: [
         IconButton(
           icon: const Icon(Icons.info_outline),
@@ -135,6 +151,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
   StreamSubscription<List<MediaStream>>? _remoteStreamsSubscription;
   StreamSubscription<SignalingMessage>? _messageSubscription;
   StreamSubscription<bool>? _connectionSubscription;
+  Timer? _durationTimer; // 会议时长定时器
+  DateTime? _meetingStartTime; // 会议开始时间
+  String _durationText = '00:00:00'; // 会议时长文本
 
   @override
   void initState() {
@@ -146,6 +165,38 @@ class _MeetingScreenState extends State<MeetingScreen> {
     
     // 监听滚动位置变化
     _messageScrollController.addListener(_checkScrollPosition);
+    
+    // 初始化会议开始时间并启动时长定时器
+    _meetingStartTime = widget.meeting.startTime ?? DateTime.now();
+    _startDurationTimer();
+  }
+  
+  /// 启动会议时长定时器
+  void _startDurationTimer() {
+    _updateDuration();
+    _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        _updateDuration();
+      }
+    });
+  }
+  
+  /// 更新会议时长显示
+  void _updateDuration() {
+    if (_meetingStartTime == null) return;
+    
+    final now = DateTime.now();
+    final duration = now.difference(_meetingStartTime!);
+    
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final seconds = duration.inSeconds.remainder(60);
+    
+    setState(() {
+      _durationText = '${hours.toString().padLeft(2, '0')}:'
+          '${minutes.toString().padLeft(2, '0')}:'
+          '${seconds.toString().padLeft(2, '0')}';
+    });
   }
 
   Future<void> _loadParticipants() async {
@@ -476,7 +527,109 @@ class _MeetingScreenState extends State<MeetingScreen> {
     _messageController.clear();
   }
 
-  Future<void> _leaveMeeting() async {
+  /// 结束会议（仅主持人）
+  Future<void> _endMeeting() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('结束会议'),
+        content: const Text('确定要结束会议吗？结束后所有参与者将被移除。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('结束会议', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted && context.mounted) {
+      final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+      final success = await meetingProvider.endMeeting();
+
+      if (success) {
+        // 清理渲染器
+        await _localRenderer.dispose();
+        for (var renderer in _remoteRenderers) {
+          await renderer.dispose();
+        }
+
+        // 返回主界面
+        if (mounted && context.mounted) {
+          Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+        }
+      } else {
+        // 显示错误信息，带复制按钮
+        if (mounted && context.mounted) {
+          final error = meetingProvider.error ?? '结束会议失败';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(error),
+              backgroundColor: Colors.red,
+              duration: const Duration(seconds: 5),
+              action: SnackBarAction(
+                label: '查看详情',
+                textColor: Colors.white,
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('错误详情'),
+                      content: SingleChildScrollView(
+                        child: SelectableText(
+                          error,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      actions: [
+                        TextButton.icon(
+                          icon: const Icon(Icons.copy, size: 18),
+                          label: const Text('复制'),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: error));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('错误信息已复制到剪贴板'),
+                                duration: Duration(seconds: 1),
+                              ),
+                            );
+                          },
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: const Text('关闭'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _leaveMeeting({bool isHost = false}) async {
+    // 如果是主持人，提示应该结束会议
+    if (isHost) {
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('主持人离开会议将结束会议，请使用"结束会议"按钮'),
+            duration: Duration(seconds: 3),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -519,7 +672,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     meetingProvider.stopParticipantsRefresh();
     
-    // 取消所有订阅
+    // 取消所有订阅和定时器
+    _durationTimer?.cancel();
     _localStreamSubscription?.cancel();
     _remoteStreamsSubscription?.cancel();
     _messageSubscription?.cancel();
@@ -562,6 +716,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
       child: Scaffold(
         appBar: _MeetingAppBar(
         meetingTitle: widget.meeting.title,
+        durationText: _durationText,
         showParticipants: _showParticipants,
         showChat: _showChat,
         unreadMessageCount: _unreadMessageCount,
@@ -929,6 +1084,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
     // 使用 Consumer 只监听 isMuted 和 isVideoOn 的变化
     return Consumer<MeetingProvider>(
       builder: (context, provider, child) {
+        // 检查当前用户是否是主持人
+        final authProvider = Provider.of<AuthProvider>(context, listen: false);
+        final currentUserId = authProvider.currentUser?.id ?? 0;
+        final isHost = widget.meeting.hostUserId == currentUserId;
+        
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
@@ -1002,15 +1162,27 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 },
               ),
               const Spacer(),
-              ElevatedButton.icon(
-                onPressed: _leaveMeeting,
-                icon: const Icon(Icons.call_end),
-                label: const Text('离开会议'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red,
-                  foregroundColor: Colors.white,
+              // 主持人显示"结束会议"按钮，其他用户显示"离开会议"按钮
+              if (isHost)
+                ElevatedButton.icon(
+                  onPressed: _endMeeting,
+                  icon: const Icon(Icons.stop_circle),
+                  label: const Text('结束会议'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                  ),
+                )
+              else
+                ElevatedButton.icon(
+                  onPressed: () => _leaveMeeting(isHost: false),
+                  icon: const Icon(Icons.call_end),
+                  label: const Text('离开会议'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                  ),
                 ),
-              ),
             ],
           ),
         );

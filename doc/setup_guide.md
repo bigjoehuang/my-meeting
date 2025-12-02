@@ -319,13 +319,42 @@ frontend/
 
 ### 9.1 启动后端服务
 
+#### 方式一：普通运行（需要手动重启）
 ```bash
 # 进入后端项目目录
 cd backend
 
 # 启动服务
 go run cmd/server/main.go
+# 或使用 Makefile
+make run
 ```
+
+#### 方式二：开发模式（热加载，推荐）
+使用 `air` 工具实现代码热加载，修改代码后自动重新编译和重启：
+
+```bash
+# 进入后端项目目录
+cd backend
+
+# 安装 air（如果未安装）
+go install github.com/air-verse/air@latest
+
+# 启动开发模式（热加载）
+air
+# 或使用 Makefile
+make dev
+```
+
+**热加载功能说明：**
+- 修改 `.go` 文件后，`air` 会自动检测变化
+- 自动重新编译项目
+- 自动重启服务器
+- 无需手动停止和重启
+
+**配置文件：**
+- Air 配置文件位于 `backend/.air.toml`
+- 可以自定义监控的文件类型、排除目录等
 
 ### 9.2 启动前端应用
 

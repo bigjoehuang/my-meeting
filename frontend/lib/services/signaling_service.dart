@@ -146,6 +146,16 @@ class SignalingService {
 
   SignalingService(this._authService);
 
+  /// 重新初始化（当服务器地址改变时调用）
+  /// 注意：如果当前已连接，需要先断开连接
+  void reinitialize() {
+    // 如果当前已连接，先断开
+    if (_isConnected) {
+      disconnect();
+    }
+    // 重新初始化会在下次连接时使用新的服务器地址
+  }
+
   /// 是否已连接
   bool get isConnected => _isConnected;
 

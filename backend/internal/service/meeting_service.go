@@ -26,7 +26,7 @@ type MeetingService interface {
 	GetMeetingByID(id int64) (*model.Meeting, error)
 	GetMeetingByMeetingID(meetingID string) (*model.Meeting, error)
 	UpdateMeeting(id int64, title, description string) (*model.Meeting, error)
-	EndMeeting(id int64) error
+	EndMeeting(meetingID int64, userID int64) error
 	DeleteMeeting(id int64) error
 
 	CreateInvitation(meetingID int64, maxUses int, expirationHours int, createdBy int64) (*model.Invitation, error)
@@ -197,14 +197,10 @@ func (s *meetingService) EndMeeting(meetingID int64, userID int64) error {
 	}
 
 	// 将所有参与者标记为离开
+	// 使用 LeaveMeetingByUserID 方法，它会自动设置 LeaveTime
 	for _, participant := range participants {
 		if participant.IsActive {
-			participant.IsActive = false
-			participant.LeaveTime = sql.NullTime{
-				Time:  time.Now(),
-				Valid: true,
-			}
-			if err := s.meetingRepo.UpdateParticipant(participant); err != nil {
+			if err := s.LeaveMeetingByUserID(meetingID, participant.UserID); err != nil {
 				// 记录错误但不影响会议结束
 			}
 		}

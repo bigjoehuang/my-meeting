@@ -1,0 +1,4 @@
+# Air 临时文件
+tmp/
+.air.toml
+build-errors.log

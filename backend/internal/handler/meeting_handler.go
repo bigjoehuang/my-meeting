@@ -317,3 +317,54 @@ func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
 		"is_active":    meeting.IsActive,
 	})
 }
+
+// EndMeeting ends a meeting (only host can do this)
+func (h *MeetingHandler) EndMeeting(c *gin.Context) {
+	userID := c.GetInt64("user_id")
+	if userID == 0 {
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+		return
+	}
+
+	idStr := c.Param("id")
+	meetingID, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
+		return
+	}
+
+	// Get meeting to check if user is host
+	meeting, err := h.meetingService.GetMeetingByID(meetingID)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		return
+	}
+
+	// Check if user is the host
+	if meeting.HostUserID != userID {
+		middleware.ErrorResponseJSON(c, http.StatusForbidden, "Only the host can end the meeting", nil)
+		return
+	}
+
+	// End the meeting
+	if err := h.meetingService.EndMeeting(meetingID, userID); err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to end meeting", err)
+		return
+	}
+
+	// Send system message: meeting ended
+	if h.chatService != nil {
+		_, _ = h.chatService.SendMessage(meetingID, 0, "system", "会议已结束")
+	}
+
+	// Broadcast system message via WebSocket
+	if h.signalingHub != nil {
+		h.signalingHub.BroadcastSystemMessage(meeting.MeetingID.String(), "meeting_ended", map[string]interface{}{
+			"message": "会议已结束",
+		})
+	}
+
+	middleware.SuccessResponse(c, http.StatusOK, "Meeting ended successfully", gin.H{
+		"message": "Meeting ended successfully",
+	})
+}

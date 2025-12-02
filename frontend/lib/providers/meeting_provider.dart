@@ -180,6 +180,44 @@ class MeetingProvider with ChangeNotifier {
     }
   }
 
+  /// 结束会议（仅主持人）
+  Future<bool> endMeeting() async {
+    if (_currentMeeting == null) {
+      _error = '当前没有进行中的会议';
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      await _apiService.endMeeting(_currentMeeting!.id);
+      
+      // 断开 WebSocket 连接
+      await _signalingService.disconnect();
+      
+      // 清理 WebRTC
+      await _webrtcService.dispose();
+      
+      // 清理状态
+      _currentMeeting = null;
+      _currentInvitation = null;
+      _participants = [];
+      _isInMeeting = false;
+      
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
   /// 离开会议
   Future<void> leaveMeeting() async {
     if (_currentMeeting != null) {
