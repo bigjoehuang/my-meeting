@@ -5,6 +5,7 @@ import '../models/user.dart';
 import '../models/meeting.dart';
 import '../models/message.dart';
 import 'auth_service.dart';
+import '../utils/error_handler.dart';
 
 /// API 服务类
 /// 负责与后端 RESTful API 通信
@@ -70,7 +71,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '注册失败');
     } catch (e) {
-      throw Exception('注册失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '注册失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -91,19 +93,55 @@ class ApiService {
     } catch (e) {
       // 在控制台输出详细错误信息
       debugPrint('登录 API 调用失败: $e');
+      
+      // 提取友好的错误消息
+      String friendlyMessage = '登录失败';
+      
       if (e is DioException) {
         debugPrint('DioException 详情:');
         debugPrint('  - 状态码: ${e.response?.statusCode}');
         debugPrint('  - 响应数据: ${e.response?.data}');
         debugPrint('  - 请求路径: ${e.requestOptions.path}');
-        debugPrint('  - 请求数据: ${e.requestOptions.data}');
         debugPrint('  - 错误类型: ${e.type}');
         debugPrint('  - 错误消息: ${e.message}');
+        
+        // 尝试从响应中提取错误消息
         if (e.response?.data != null) {
-          debugPrint('  - 完整响应: ${e.response?.data}');
+          final errorData = e.response!.data;
+          if (errorData is Map<String, dynamic>) {
+            // 优先使用后端返回的 message
+            final message = errorData['message'];
+            if (message != null && message is String) {
+              friendlyMessage = message;
+            } else if (errorData['error'] != null) {
+              // 如果没有 message，尝试使用 error 字段
+              final error = errorData['error'].toString();
+              if (error.contains('password') || error.contains('密码')) {
+                friendlyMessage = '密码错误';
+              } else if (error.contains('user') || error.contains('用户')) {
+                friendlyMessage = '用户名不存在';
+              } else {
+                friendlyMessage = error;
+              }
+            }
+          }
+        }
+        
+        // 如果是 401 错误但没有具体消息，使用默认提示
+        if (e.response?.statusCode == 401 && friendlyMessage == '登录失败') {
+          friendlyMessage = '用户名或密码错误';
+        }
+      } else if (e is Exception) {
+        // 如果已经是友好的错误消息，直接使用
+        final message = e.toString().replaceFirst('Exception: ', '');
+        if (message.contains('密码错误') || 
+            message.contains('用户名不存在') || 
+            message.contains('用户名或密码错误')) {
+          friendlyMessage = message;
         }
       }
-      throw Exception('登录失败: ${e.toString()}');
+      
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -116,7 +154,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '获取用户信息失败');
     } catch (e) {
-      throw Exception('获取用户信息失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '获取用户信息失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -142,29 +181,19 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '创建会议失败');
     } catch (e) {
-      // 详细错误处理，提取后端返回的具体错误信息
-      if (e is DioException) {
-        debugPrint('创建会议 API 调用失败: $e');
-        debugPrint('  - 状态码: ${e.response?.statusCode}');
-        debugPrint('  - 响应数据: ${e.response?.data}');
-        
-        // 尝试提取后端返回的错误消息
-        if (e.response?.data != null) {
-          final errorData = e.response!.data;
-          if (errorData is Map<String, dynamic>) {
-            final message = errorData['message'] ?? errorData['error'] ?? '创建会议失败';
-            final error = errorData['error'];
-            // 如果后端返回了详细的错误信息，使用它
-            if (error != null && error.toString().contains('user is already in another meeting')) {
-              throw Exception('您已在其他会议中，请先离开当前会议后再创建新会议');
-            }
-            throw Exception('$message${error != null ? '\n\n错误详情: $error' : ''}');
+      // 特殊处理：如果用户已在其他会议中
+      if (e is DioException && e.response?.data != null) {
+        final errorData = e.response!.data;
+        if (errorData is Map<String, dynamic>) {
+          final error = errorData['error']?.toString() ?? '';
+          if (error.contains('user is already in another meeting') || 
+              error.contains('已在其他会议中')) {
+            throw Exception('您已在其他会议中，请先离开当前会议后再创建新会议');
           }
         }
-        // 如果没有详细的错误信息，使用 DioException 的默认消息
-        throw Exception('创建会议失败: ${e.message ?? e.toString()}');
       }
-      throw Exception('创建会议失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '创建会议失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -177,7 +206,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '获取会议信息失败');
     } catch (e) {
-      throw Exception('获取会议信息失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '获取会议信息失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -201,7 +231,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '创建邀请码失败');
     } catch (e) {
-      throw Exception('创建邀请码失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '创建邀请码失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -229,7 +260,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '加入会议失败');
     } catch (e) {
-      throw Exception('加入会议失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '加入会议失败，请检查邀请码是否正确');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -276,26 +308,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '结束会议失败');
     } catch (e) {
-      // 详细错误处理，提取后端返回的具体错误信息
-      if (e is DioException) {
-        debugPrint('结束会议 API 调用失败: $e');
-        debugPrint('  - 状态码: ${e.response?.statusCode}');
-        debugPrint('  - 响应数据: ${e.response?.data}');
-        debugPrint('  - 请求路径: ${e.requestOptions.path}');
-        debugPrint('  - 会议ID: $meetingId');
-        
-        // 尝试提取后端返回的错误消息
-        if (e.response?.data != null) {
-          final errorData = e.response!.data;
-          if (errorData is Map<String, dynamic>) {
-            final message = errorData['message'] ?? errorData['error'] ?? '结束会议失败';
-            throw Exception('$message${errorData['error'] != null ? '\n\n错误详情: ${errorData['error']}' : ''}');
-          }
-        }
-        // 如果没有详细的错误信息，使用 DioException 的默认消息
-        throw Exception('结束会议失败: ${e.message ?? e.toString()}');
-      }
-      throw Exception('结束会议失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '结束会议失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -312,7 +326,8 @@ class ApiService {
         throw Exception(response.data['message'] ?? '离开会议失败');
       }
     } catch (e) {
-      throw Exception('离开会议失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '离开会议失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -333,7 +348,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '获取参与者列表失败');
     } catch (e) {
-      throw Exception('获取参与者列表失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '获取参与者列表失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -349,7 +365,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '发送消息失败');
     } catch (e) {
-      throw Exception('发送消息失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '发送消息失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 
@@ -375,7 +392,8 @@ class ApiService {
       }
       throw Exception(response.data['message'] ?? '获取消息列表失败');
     } catch (e) {
-      throw Exception('获取消息列表失败: ${e.toString()}');
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '获取消息列表失败，请稍后重试');
+      throw Exception(friendlyMessage);
     }
   }
 }

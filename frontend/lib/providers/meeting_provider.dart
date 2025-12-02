@@ -3,6 +3,7 @@ import '../models/meeting.dart';
 import '../services/api_service.dart';
 import '../services/signaling_service.dart';
 import '../services/webrtc_service.dart';
+import '../utils/error_handler.dart';
 
 /// 会议状态管理
 class MeetingProvider with ChangeNotifier {
@@ -60,7 +61,7 @@ class MeetingProvider with ChangeNotifier {
       notifyListeners();
       return meeting;
     } catch (e) {
-      _error = e.toString();
+      _error = ErrorHandler.getFriendlyMessage(e, '创建会议失败，请稍后重试');
       _isLoading = false;
       notifyListeners();
       return null;
@@ -104,8 +105,7 @@ class MeetingProvider with ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
-      print('创建并加入会议失败: $e');
+      _error = ErrorHandler.getFriendlyMessage(e, '创建并加入会议失败，请稍后重试');
       notifyListeners();
       return false;
     }
@@ -150,7 +150,7 @@ class MeetingProvider with ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      _error = ErrorHandler.getFriendlyMessage(e, '操作失败，请稍后重试');
       _isLoading = false;
       notifyListeners();
       return false;
@@ -174,7 +174,7 @@ class MeetingProvider with ChangeNotifier {
       notifyListeners();
       return _currentInvitation;
     } catch (e) {
-      _error = e.toString();
+      _error = ErrorHandler.getFriendlyMessage(e, '创建邀请码失败，请稍后重试');
       notifyListeners();
       return null;
     }
@@ -211,7 +211,7 @@ class MeetingProvider with ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      _error = ErrorHandler.getFriendlyMessage(e, '操作失败，请稍后重试');
       _isLoading = false;
       notifyListeners();
       return false;

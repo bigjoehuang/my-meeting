@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
-import 'package:dio/dio.dart';
 import '../models/user.dart';
 import '../services/auth_service.dart';
 import '../services/api_service.dart';
+import '../utils/error_handler.dart';
 
 /// 认证状态管理
 class AuthProvider with ChangeNotifier {
@@ -53,18 +53,9 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      // 使用错误处理工具获取友好的错误消息
+      _error = ErrorHandler.getFriendlyMessage(e, '登录失败，请检查用户名和密码');
       _isLoading = false;
-      // 在控制台输出错误信息
-      debugPrint('登录失败: $e');
-      if (e is DioException) {
-        debugPrint('DioException 详情:');
-        debugPrint('  - 状态码: ${e.response?.statusCode}');
-        debugPrint('  - 响应数据: ${e.response?.data}');
-        debugPrint('  - 请求路径: ${e.requestOptions.path}');
-        debugPrint('  - 错误类型: ${e.type}');
-        debugPrint('  - 错误消息: ${e.message}');
-      }
       notifyListeners();
       return false;
     }
@@ -104,7 +95,7 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString();
+      _error = ErrorHandler.getFriendlyMessage(e, '注册失败，请稍后重试');
       _isLoading = false;
       notifyListeners();
       return false;

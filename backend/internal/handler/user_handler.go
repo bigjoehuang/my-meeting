@@ -77,7 +77,16 @@ func (h *UserHandler) Login(c *gin.Context) {
 
 	user, err := h.userService.LoginUser(req.Username, req.Password)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "Login failed", err)
+		// 根据错误类型返回更友好的错误消息
+		var errorMessage string
+		if err == service.ErrUserNotFound {
+			errorMessage = "用户名不存在"
+		} else if err == service.ErrInvalidPassword {
+			errorMessage = "密码错误"
+		} else {
+			errorMessage = "登录失败，请检查用户名和密码"
+		}
+		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, errorMessage, err)
 		return
 	}
 
