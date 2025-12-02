@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // Meeting represents a meeting in the system
@@ -38,6 +39,15 @@ func (m *Meeting) GetMeetingIDUUID() uuid.UUID {
 // SetMeetingIDUUID 设置UUID类型的MeetingID
 func (m *Meeting) SetMeetingIDUUID(id uuid.UUID) {
 	m.MeetingID = id.String()
+}
+
+// BeforeCreate GORM钩子函数：在创建前处理零值日期
+func (m *Meeting) BeforeCreate(tx *gorm.DB) error {
+	// 如果StartTime是零值，设置为当前时间
+	if m.StartTime.IsZero() {
+		m.StartTime = time.Now()
+	}
+	return nil
 }
 
 // Invitation represents an invitation to a meeting

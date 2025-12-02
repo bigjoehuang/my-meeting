@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import '../utils/navigator_key.dart';
 
 /// 全局错误处理中间件
 /// 统一处理应用中的错误，提供友好的错误提示和错误恢复机制
@@ -148,8 +149,16 @@ class _GlobalErrorHandlerWidgetState extends State<GlobalErrorHandlerWidget> {
 
   /// 显示错误对话框
   void _showErrorDialog(ErrorInfo errorInfo) {
+    // 使用全局NavigatorKey获取context，确保有MaterialApp上下文
+    final navigatorContext = navigatorKey.currentContext;
+    if (navigatorContext == null) {
+      // 如果没有Navigator context，只打印错误，不显示对话框
+      debugPrint('无法显示错误对话框：Navigator context不可用');
+      return;
+    }
+    
     showDialog(
-      context: context,
+      context: navigatorContext,
       builder: (context) => AlertDialog(
         title: const Row(
           children: [

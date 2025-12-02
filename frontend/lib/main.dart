@@ -12,6 +12,7 @@ import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'config/api_config.dart';
 import 'middleware/global_error_handler.dart';
+import 'utils/navigator_key.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -77,9 +78,7 @@ void main() async {
         Provider.value(value: signalingService),
         Provider.value(value: settingsService),
       ],
-      child: GlobalErrorHandlerWidget(
-        child: const MyApp(),
-      ),
+      child: const MyApp(),
     ),
   );
 }
@@ -91,19 +90,22 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
 
-    return MaterialApp(
-      title: '会议应用',
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-        visualDensity: VisualDensity.adaptivePlatformDensity,
-        useMaterial3: true,
+    return GlobalErrorHandlerWidget(
+      child: MaterialApp(
+        navigatorKey: navigatorKey, // 设置全局NavigatorKey
+        title: '会议应用',
+        theme: ThemeData(
+          primarySwatch: Colors.blue,
+          visualDensity: VisualDensity.adaptivePlatformDensity,
+          useMaterial3: true,
+        ),
+        home: authProvider.isLoggedIn ? const HomeScreen() : const LoginScreen(),
+        routes: {
+          '/login': (context) => const LoginScreen(),
+          '/home': (context) => const HomeScreen(),
+        },
+        debugShowCheckedModeBanner: false,
       ),
-      home: authProvider.isLoggedIn ? const HomeScreen() : const LoginScreen(),
-      routes: {
-        '/login': (context) => const LoginScreen(),
-        '/home': (context) => const HomeScreen(),
-      },
-      debugShowCheckedModeBanner: false,
     );
   }
 }
