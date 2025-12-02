@@ -3,6 +3,7 @@ import '../models/meeting.dart';
 import '../services/api_service.dart';
 import '../services/signaling_service.dart';
 import '../services/webrtc_service.dart';
+import '../services/voice_activity_detector.dart';
 import '../utils/error_handler.dart';
 
 /// 会议状态管理
@@ -10,9 +11,17 @@ class MeetingProvider with ChangeNotifier {
   final ApiService _apiService;
   final SignalingService _signalingService;
   final WebRTCService _webrtcService;
+  final VoiceActivityDetector _voiceDetector = VoiceActivityDetector();
   
   // 暴露 webrtcService 供外部访问
   WebRTCService get webrtcService => _webrtcService;
+  
+  // 暴露语音检测器
+  VoiceActivityDetector get voiceDetector => _voiceDetector;
+  
+  // 当前说话者
+  int? _currentSpeaker;
+  int? get currentSpeaker => _currentSpeaker;
 
   MeetingProvider(this._apiService, this._signalingService, this._webrtcService);
 
@@ -146,7 +155,10 @@ class MeetingProvider with ChangeNotifier {
       
       // 立即拉取最新的在线用户列表
       await loadParticipants();
-
+      
+      // 设置语音活动检测
+      _setupVoiceDetection();
+      
       _isInMeeting = true;
       _isLoading = false;
       notifyListeners();
@@ -458,6 +470,23 @@ class MeetingProvider with ChangeNotifier {
   /// 停止刷新参与者列表
   void stopParticipantsRefresh() {
     _shouldRefreshParticipants = false;
+  }
+  
+  /// 设置语音活动检测
+  void _setupVoiceDetection() {
+    // 监听远程流变化
+    _webrtcService.remoteStreamsStream.listen((streams) {
+      // 当有新的远程流时，尝试将其添加到语音检测器
+      // 注意：需要将流与参与者ID关联
+      // 由于WebRTC流不直接包含用户ID，我们需要通过其他方式关联
+      // 这里暂时使用一个简化的方法
+    });
+    
+    // 监听说话者变化
+    _voiceDetector.speakingStream.listen((speakingUserId) {
+      _currentSpeaker = speakingUserId;
+      notifyListeners();
+    });
   }
 
   /// 检查会议状态（用于重连后检查）

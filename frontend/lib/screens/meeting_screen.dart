@@ -10,6 +10,8 @@ import '../providers/auth_provider.dart';
 import '../services/signaling_service.dart';
 import '../services/network_service.dart';
 import '../models/message.dart';
+import '../widgets/avatar_widget.dart';
+import '../widgets/emoji_picker_widget.dart';
 
 /// 等待界面（独立的 Widget，避免频繁重建）
 class _WaitingView extends StatelessWidget {
@@ -150,6 +152,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
   bool _showEmojiPicker = false; // 是否显示表情选择器
   int? _lastBuildTime; // 用于限制 build 日志频率
   int _unreadMessageCount = 0; // 未读消息数量
+  int? _currentSpeakerId; // 当前说话者ID
+  StreamSubscription<int?>? _speakingSubscription; // 说话者状态订阅
   StreamSubscription<MediaStream?>? _localStreamSubscription;
   StreamSubscription<List<MediaStream>>? _remoteStreamsSubscription;
   StreamSubscription<SignalingMessage>? _messageSubscription;
@@ -1041,6 +1045,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
     _messageSubscription?.cancel();
     _connectionSubscription?.cancel();
     _networkSubscription?.cancel();
+    _speakingSubscription?.cancel();
     _networkService?.dispose();
     
     // 注意：dispose 时不离开会议，只清理 UI 资源
@@ -1464,7 +1469,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 _messageController.value = TextEditingValue(
                   text: newText,
                   selection: TextSelection.collapsed(
-                    offset: selection.start + emoji.length,
+                    offset: selection.start + (emoji.length as int),
                   ),
                 );
               },
@@ -1903,8 +1908,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
                     itemCount: participants.length,
                     itemBuilder: (context, index) {
                       final participant = participants[index];
+                      final isSpeaking = _currentSpeakerId == participant.userId;
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
+                        color: isSpeaking ? Colors.green[50] : null, // 说话时高亮显示
+                        elevation: isSpeaking ? 4 : 1, // 说话时增加阴影
                         child: ListTile(
                           leading: AvatarWidget(
                             avatarUrl: participant.avatarUrl,
@@ -1917,6 +1925,19 @@ class _MeetingScreenState extends State<MeetingScreen> {
                           ),
                           title: Row(
                             children: [
+                              // 说话指示器
+                              if (isSpeaking) ...[
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  margin: const EdgeInsets.only(right: 8),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.green,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const SizedBox(),
+                                ),
+                              ],
                               Flexible(
                                 child: Text(
                                   participant.nickname.isNotEmpty
@@ -1924,7 +1945,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
                                       : participant.username.isNotEmpty
                                           ? participant.username
                                           : '用户 ${participant.userId}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isSpeaking ? Colors.green[700] : null,
+                                  ),
                                 ),
                               ),
                               if (participant.isHost) ...[
