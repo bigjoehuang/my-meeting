@@ -43,6 +43,10 @@ type Client struct {
 
 	// WebRTC peer connection
 	peer *sfu.Peer
+
+	// Media state (real-time, not persisted)
+	IsMuted  bool // 麦克风状态
+	IsVideoOn bool // 视频状态
 }
 
 // Message represents a signaling message
@@ -137,7 +141,21 @@ func (c *Client) handleMessage(message *Message) {
 		c.handleAnswer(message)
 	case "candidate":
 		c.handleCandidate(message)
-	case "mute", "video", "screen_share":
+	case "mute":
+		// Update local mute status
+		if muted, ok := message.Data["muted"].(bool); ok {
+			c.IsMuted = muted
+		}
+		// Broadcast status changes
+		c.hub.broadcast <- message
+	case "video":
+		// Update local video status
+		if videoOn, ok := message.Data["video_on"].(bool); ok {
+			c.IsVideoOn = videoOn
+		}
+		// Broadcast status changes
+		c.hub.broadcast <- message
+	case "screen_share":
 		// Broadcast status changes
 		c.hub.broadcast <- message
 	case "chat":

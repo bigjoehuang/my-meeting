@@ -112,6 +112,7 @@ class Participant {
   final String nickname;
   final String role; // 角色：host（主持人）或 participant（参与者）
   final DateTime joinedAt;
+  final bool isMuted; // 麦克风状态
 
   Participant({
     required this.userId,
@@ -119,6 +120,7 @@ class Participant {
     required this.nickname,
     required this.role,
     required this.joinedAt,
+    this.isMuted = false, // 默认未静音
   });
 
   factory Participant.fromJson(Map<String, dynamic> json) {
@@ -129,10 +131,23 @@ class Participant {
       role: json['role'] as String? ?? 'participant', // 默认为参与者
       // 后端返回的是 join_time，不是 joined_at
       joinedAt: DateTime.parse(json['join_time'] as String),
+      isMuted: json['is_muted'] as bool? ?? false, // 麦克风状态
     );
   }
   
   /// 是否是主持人
   bool get isHost => role == 'host';
+  
+  /// 复制并更新麦克风状态
+  Participant copyWith({bool? isMuted}) {
+    return Participant(
+      userId: userId,
+      username: username,
+      nickname: nickname,
+      role: role,
+      joinedAt: joinedAt,
+      isMuted: isMuted ?? this.isMuted,
+    );
+  }
 }
 

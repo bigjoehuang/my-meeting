@@ -392,6 +392,19 @@ class _MeetingScreenState extends State<MeetingScreen> {
             debugPrint('刷新参与者列表失败: $e');
           });
         }
+      } else if (message.type == SignalingMessageType.mute) {
+        // 处理麦克风状态变化
+        if (mounted) {
+          final userIdStr = message.data['user_id'] as String?;
+          final isMuted = message.data['muted'] as bool? ?? false;
+          if (userIdStr != null) {
+            final userId = int.tryParse(userIdStr);
+            if (userId != null) {
+              final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+              meetingProvider.updateParticipantMuteStatus(userId, isMuted);
+            }
+          }
+        }
       }
     });
     
@@ -1443,9 +1456,51 @@ class _MeetingScreenState extends State<MeetingScreen> {
                                 : '用户ID: ${participant.userId}',
                             style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                           ),
-                          trailing: Text(
-                            _formatTime(participant.joinedAt),
-                            style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // 麦克风状态图标
+                              Icon(
+                                participant.isMuted ? Icons.mic_off : Icons.mic,
+                                size: 16,
+                                color: participant.isMuted ? Colors.red : Colors.green,
+                              ),
+                              const SizedBox(width: 8),
+                              // 主持人可以控制其他人的麦克风
+                              if (widget.meeting.hostUserId == Provider.of<AuthProvider>(context, listen: false).currentUser?.id &&
+                                  !participant.isHost)
+                                IconButton(
+                                  icon: Icon(
+                                    participant.isMuted ? Icons.mic : Icons.mic_off,
+                                    size: 18,
+                                    color: Colors.blue,
+                                  ),
+                                  onPressed: () async {
+                                    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                                    final success = await meetingProvider.controlParticipantMute(
+                                      participant.userId,
+                                      !participant.isMuted,
+                                    );
+                                    if (mounted && context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(success
+                                              ? (participant.isMuted ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话' : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}')
+                                              : '操作失败'),
+                                          duration: const Duration(seconds: 2),
+                                          backgroundColor: success ? Colors.green : Colors.red,
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  tooltip: participant.isMuted ? '允许说话' : '禁言',
+                                ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _formatTime(participant.joinedAt),
+                                style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+                              ),
+                            ],
                           ),
                         ),
                       );

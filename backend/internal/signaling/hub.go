@@ -235,6 +235,75 @@ func (h *Hub) GetMeetingClients(meetingID string) []*Client {
 	return result
 }
 
+// GetClientMuteStatus returns the mute status of a user in a meeting
+func (h *Hub) GetClientMuteStatus(meetingID string, userID int64) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	clients, ok := h.meetings[meetingID]
+	if !ok {
+		return false // Default to unmuted if not found
+	}
+
+	for client := range clients {
+		if client.UserID == userID {
+			return client.IsMuted
+		}
+	}
+	return false // Default to unmuted if user not found
+}
+
+// SetClientMuteStatus sets the mute status of a user in a meeting (host only)
+// Returns true if successful, false if user not found or not authorized
+func (h *Hub) SetClientMuteStatus(meetingID string, targetUserID int64, isMuted bool, hostUserID int64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	clients, ok := h.meetings[meetingID]
+	if !ok {
+		return false
+	}
+
+	// Find target client
+	var targetClient *Client
+	for client := range clients {
+		if client.UserID == targetUserID {
+			targetClient = client
+			break
+		}
+	}
+
+	if targetClient == nil {
+		return false
+	}
+
+	// Update mute status
+	targetClient.IsMuted = isMuted
+
+	// Broadcast mute status change to all clients in the meeting
+	muteMessage := &Message{
+		Type:      "mute",
+		From:      "server",
+		MeetingID: meetingID,
+		Data: map[string]interface{}{
+			"user_id": targetClient.UserIDStr,
+			"muted":   isMuted,
+			"by_host": true, // Indicate this was set by host
+		},
+	}
+
+	for client := range clients {
+		select {
+		case client.send <- muteMessage:
+		default:
+			close(client.send)
+			delete(clients, client)
+		}
+	}
+
+	return true
+}
+
 // BroadcastSystemMessage broadcasts a system message to all clients in a meeting
 func (h *Hub) BroadcastSystemMessage(meetingUUID string, messageType string, data map[string]interface{}) {
 	h.mu.RLock()

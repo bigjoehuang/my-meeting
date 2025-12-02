@@ -260,7 +260,22 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 		return
 	}
 
-	participants, err := h.meetingService.GetMeetingParticipantsWithUsers(id)
+	// Get meeting to get meeting UUID
+	meeting, err := h.meetingService.GetMeetingByID(id)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		return
+	}
+
+	meetingUUID := meeting.MeetingID.String()
+
+	// Get participants with mute status from signaling hub
+	participants, err := h.meetingService.GetMeetingParticipantsWithUsersAndMuteStatus(
+		id,
+		func(_ string, userID int64) bool {
+			return h.signalingHub.GetClientMuteStatus(meetingUUID, userID)
+		},
+	)
 	if err != nil {
 		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get participants", err)
 		return
@@ -345,5 +360,59 @@ func (h *MeetingHandler) EndMeeting(c *gin.Context) {
 
 	middleware.SuccessResponse(c, http.StatusOK, "Meeting ended successfully", gin.H{
 		"message": "Meeting ended successfully",
+	})
+}
+
+// ControlParticipantMute controls a participant's microphone (host only)
+func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
+	if !requireAuth(c) {
+		return
+	}
+	hostUserID := getUserID(c)
+
+	meetingID, err := parseMeetingID(c)
+	if err != nil {
+		return
+	}
+
+	// Get meeting to check if user is host and get meeting UUID
+	meeting, err := h.meetingService.GetMeetingByID(meetingID)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		return
+	}
+
+	// Check if user is the host
+	if meeting.HostUserID != hostUserID {
+		middleware.ErrorResponseJSON(c, http.StatusForbidden, "Only the host can control participant microphone", nil)
+		return
+	}
+
+	var req struct {
+		UserID  int64 `json:"user_id" binding:"required"`
+		IsMuted bool  `json:"is_muted" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		return
+	}
+
+	// Cannot mute yourself
+	if req.UserID == hostUserID {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Cannot control your own microphone", nil)
+		return
+	}
+
+	// Set mute status via signaling hub
+	success := h.signalingHub.SetClientMuteStatus(meeting.MeetingID.String(), req.UserID, req.IsMuted, hostUserID)
+	if !success {
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Participant not found in meeting", nil)
+		return
+	}
+
+	middleware.SuccessResponse(c, http.StatusOK, "Microphone status updated successfully", gin.H{
+		"user_id":  req.UserID,
+		"is_muted": req.IsMuted,
 	})
 }

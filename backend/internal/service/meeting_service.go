@@ -18,6 +18,7 @@ type ParticipantInfo struct {
 	Nickname string    `json:"nickname"`
 	Role     string    `json:"role"`
 	JoinTime time.Time `json:"join_time"`
+	IsMuted  bool      `json:"is_muted"` // 麦克风状态（实时，不存储在数据库）
 }
 
 // MeetingService defines the interface for meeting business logic
@@ -41,6 +42,7 @@ type MeetingService interface {
 	LeaveMeetingByUserID(meetingID int64, userID int64) error
 	GetMeetingParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
 	GetMeetingParticipantsWithUsers(meetingID int64) ([]*ParticipantInfo, error)
+	GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool) ([]*ParticipantInfo, error)
 	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
 }
 
@@ -450,7 +452,18 @@ func (s *meetingService) GetMeetingParticipants(meetingID int64) ([]*model.Meeti
 
 // GetMeetingParticipantsWithUsers retrieves all participants with user information
 func (s *meetingService) GetMeetingParticipantsWithUsers(meetingID int64) ([]*ParticipantInfo, error) {
+	return s.GetMeetingParticipantsWithUsersAndMuteStatus(meetingID, nil)
+}
+
+// GetMeetingParticipantsWithUsersAndMuteStatus retrieves all participants with user information and mute status
+func (s *meetingService) GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool) ([]*ParticipantInfo, error) {
 	participants, err := s.GetMeetingParticipants(meetingID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Get meeting to get meeting UUID
+	meeting, err := s.GetMeetingByID(meetingID)
 	if err != nil {
 		return nil, err
 	}
@@ -460,23 +473,35 @@ func (s *meetingService) GetMeetingParticipantsWithUsers(meetingID int64) ([]*Pa
 		user, err := s.userRepo.GetByID(p.UserID)
 		if err != nil {
 			// If user not found, still include participant with minimal info
-			result = append(result, &ParticipantInfo{
+			info := &ParticipantInfo{
 				UserID:   p.UserID,
 				Username: "",
 				Nickname: "",
 				Role:     p.Role,
 				JoinTime: p.JoinTime,
-			})
+				IsMuted:  false,
+			}
+			// Get mute status if function provided
+			if getMuteStatus != nil {
+				info.IsMuted = getMuteStatus(meeting.MeetingID.String(), p.UserID)
+			}
+			result = append(result, info)
 			continue
 		}
 
-		result = append(result, &ParticipantInfo{
+		info := &ParticipantInfo{
 			UserID:   p.UserID,
 			Username: user.Username,
 			Nickname: user.Nickname,
 			Role:     p.Role,
 			JoinTime: p.JoinTime,
-		})
+			IsMuted:  false,
+		}
+		// Get mute status if function provided
+		if getMuteStatus != nil {
+			info.IsMuted = getMuteStatus(meeting.MeetingID.String(), p.UserID)
+		}
+		result = append(result, info)
 	}
 
 	return result, nil

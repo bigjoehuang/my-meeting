@@ -34,7 +34,7 @@ class ApiService {
         final token = _authService.token;
         if (token != null && token.isNotEmpty) {
           options.headers['Authorization'] = 'Bearer $token';
-          debugPrint('✅ 添加 Authorization header: Bearer ${token.substring(0, token.length > 20 ? 20 : token.length)}...');
+          // debugPrint('✅ 添加 Authorization header: Bearer ${token.substring(0, token.length > 20 ? 20 : token.length)}...');
         } else {
           debugPrint('⚠️ 警告: token 为空，无法添加 Authorization header');
           debugPrint('   当前登录状态: ${_authService.isLoggedIn}');
@@ -327,6 +327,25 @@ class ApiService {
       }
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '离开会议失败，请稍后重试');
+      throw Exception(friendlyMessage);
+    }
+  }
+
+  /// 控制参与者的麦克风（仅主持人）
+  Future<void> controlParticipantMute(int meetingId, int userId, bool isMuted) async {
+    try {
+      final response = await _dio.post(
+        ApiConfig.controlParticipantMuteEndpoint(meetingId),
+        data: {
+          'user_id': userId,
+          'is_muted': isMuted,
+        },
+      );
+      if (response.data['code'] != 200) {
+        throw Exception(response.data['message'] ?? '控制麦克风失败');
+      }
+    } catch (e) {
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '控制麦克风失败');
       throw Exception(friendlyMessage);
     }
   }

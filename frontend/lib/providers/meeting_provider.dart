@@ -273,16 +273,55 @@ class MeetingProvider with ChangeNotifier {
 
     try {
       final newParticipants = await _apiService.getParticipants(_currentMeeting!.id);
+      // 合并现有参与者的麦克风状态（如果存在）
+      final updatedParticipants = newParticipants.map((newP) {
+        final existing = _participants.firstWhere(
+          (old) => old.userId == newP.userId,
+          orElse: () => newP,
+        );
+        // 如果参与者已存在，保留其麦克风状态（除非新数据有更新）
+        return existing.userId == newP.userId && existing.isMuted != newP.isMuted
+            ? newP
+            : existing.copyWith(isMuted: newP.isMuted);
+      }).toList();
+      
       // 只在参与者真正变化时才通知，避免频繁更新
-      if (newParticipants.length != _participants.length ||
-          !newParticipants.every((p) => _participants.any((old) => old.userId == p.userId))) {
-        _participants = newParticipants;
+      if (updatedParticipants.length != _participants.length ||
+          !updatedParticipants.every((p) => _participants.any((old) => old.userId == p.userId && old.isMuted == p.isMuted))) {
+        _participants = updatedParticipants;
         notifyListeners();
       }
     } catch (e) {
       print('获取参与者列表失败: $e');
       print('会议ID: ${_currentMeeting!.id}');
       // 不显示错误，静默失败
+    }
+  }
+
+  /// 更新参与者的麦克风状态（通过 WebSocket 消息）
+  void updateParticipantMuteStatus(int userId, bool isMuted) {
+    final index = _participants.indexWhere((p) => p.userId == userId);
+    if (index != -1) {
+      _participants[index] = _participants[index].copyWith(isMuted: isMuted);
+      notifyListeners();
+    }
+  }
+
+  /// 控制参与者的麦克风（仅主持人）
+  Future<bool> controlParticipantMute(int userId, bool isMuted) async {
+    if (_currentMeeting == null) {
+      return false;
+    }
+
+    try {
+      await _apiService.controlParticipantMute(_currentMeeting!.id, userId, isMuted);
+      // 立即更新本地状态
+      updateParticipantMuteStatus(userId, isMuted);
+      return true;
+    } catch (e) {
+      _error = ErrorHandler.getFriendlyMessage(e, '控制麦克风失败');
+      notifyListeners();
+      return false;
     }
   }
 
