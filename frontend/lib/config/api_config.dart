@@ -47,5 +47,6 @@ class ApiConfig {
   static String endMeetingEndpoint(int meetingId) => '/meetings/$meetingId/end';
   static String controlParticipantMuteEndpoint(int meetingId) => '/meetings/$meetingId/participants/mute';
   static String removeParticipantEndpoint(int meetingId) => '/meetings/$meetingId/participants/remove';
+  static String transferHostEndpoint(int meetingId) => '/meetings/$meetingId/transfer-host';
 }
 

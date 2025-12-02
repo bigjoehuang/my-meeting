@@ -480,3 +480,66 @@ func (h *MeetingHandler) RemoveParticipant(c *gin.Context) {
 		"user_id": req.UserID,
 	})
 }
+
+// TransferHost 转交主持人身份（仅当前主持人）
+func (h *MeetingHandler) TransferHost(c *gin.Context) {
+	if !requireAuth(c) {
+		return
+	}
+	currentHostUserID := getUserID(c)
+
+	meetingID, err := parseMeetingID(c)
+	if err != nil {
+		return
+	}
+
+	// 获取会议信息以验证权限
+	meeting, err := h.meetingService.GetMeetingByID(meetingID)
+	if err != nil {
+		middleware.ErrorResponse(c, err)
+		return
+	}
+
+	// 验证当前用户是主持人
+	if meeting.HostUserID != currentHostUserID {
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost, "只有当前主持人可以转交主持人身份")
+		return
+	}
+
+	var req struct {
+		NewHostUserID int64 `json:"new_host_user_id" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "无效的请求参数")
+		return
+	}
+
+	// 不能转交给自己
+	if req.NewHostUserID == currentHostUserID {
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf, "不能将主持人身份转交给自己")
+		return
+	}
+
+	// 执行转交
+	err = h.meetingService.TransferHost(meetingID, currentHostUserID, req.NewHostUserID)
+	if err != nil {
+		middleware.ErrorResponse(c, err)
+		return
+	}
+
+	// 通过WebSocket广播转交消息
+	h.signalingHub.BroadcastSystemMessage(
+		meeting.MeetingID.String(),
+		"host_transferred",
+		map[string]interface{}{
+			"old_host_user_id": currentHostUserID,
+			"new_host_user_id": req.NewHostUserID,
+		},
+	)
+
+	middleware.SuccessResponse(c, http.StatusOK, "主持人身份转交成功", gin.H{
+		"old_host_user_id": currentHostUserID,
+		"new_host_user_id": req.NewHostUserID,
+	})
+}

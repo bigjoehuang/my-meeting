@@ -45,6 +45,7 @@ type MeetingService interface {
 	GetMeetingParticipantsWithUsers(meetingID int64) ([]*ParticipantInfo, error)
 	GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool, getMutedByHostStatus func(meetingUUID string, userID int64) bool) ([]*ParticipantInfo, error)
 	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
+	TransferHost(meetingID int64, currentHostUserID int64, newHostUserID int64) error
 }
 
 // meetingService implements MeetingService interface
@@ -515,6 +516,81 @@ func (s *meetingService) GetParticipantByID(id int64) (*model.MeetingParticipant
 	}
 
 	return participant, nil
+}
+
+// TransferHost 转交主持人身份
+// 将会议的主持人从当前主持人转交给新主持人
+func (s *meetingService) TransferHost(meetingID int64, currentHostUserID int64, newHostUserID int64) error {
+	// 获取会议信息
+	meeting, err := s.GetMeetingByID(meetingID)
+	if err != nil {
+		return err
+	}
+	if meeting == nil {
+		return ErrMeetingNotFound
+	}
+
+	// 验证当前用户是主持人
+	if meeting.HostUserID != currentHostUserID {
+		return fmt.Errorf("only the current host can transfer host role")
+	}
+
+	// 验证新主持人不能是自己
+	if newHostUserID == currentHostUserID {
+		return fmt.Errorf("cannot transfer host role to yourself")
+	}
+
+	// 验证新主持人用户存在
+	_, err = s.userRepo.GetByID(newHostUserID)
+	if err != nil {
+		return fmt.Errorf("new host user not found: %w", err)
+	}
+
+	// 验证新主持人是会议的参与者
+	participants, err := s.GetMeetingParticipants(meetingID)
+	if err != nil {
+		return fmt.Errorf("failed to get participants: %w", err)
+	}
+
+	newHostIsParticipant := false
+	for _, p := range participants {
+		if p.UserID == newHostUserID && p.IsActive {
+			newHostIsParticipant = true
+			break
+		}
+	}
+
+	if !newHostIsParticipant {
+		return fmt.Errorf("new host must be an active participant in the meeting")
+	}
+
+	// 更新会议的主持人ID
+	if err := s.meetingRepo.UpdateHostUserID(meetingID, newHostUserID); err != nil {
+		return fmt.Errorf("failed to update host user id: %w", err)
+	}
+
+	// 更新参与者的角色
+	// 将原主持人的角色改为participant
+	oldHostParticipant, err := s.meetingRepo.GetActiveParticipantByUserID(currentHostUserID)
+	if err == nil && oldHostParticipant != nil && oldHostParticipant.MeetingID == meetingID {
+		oldHostParticipant.Role = "participant"
+		if err := s.meetingRepo.UpdateParticipant(oldHostParticipant); err != nil {
+			// 记录错误但不阻止转交
+			fmt.Printf("Warning: failed to update old host role: %v\n", err)
+		}
+	}
+
+	// 将新主持人的角色改为host
+	newHostParticipant, err := s.meetingRepo.GetActiveParticipantByUserID(newHostUserID)
+	if err == nil && newHostParticipant != nil && newHostParticipant.MeetingID == meetingID {
+		newHostParticipant.Role = "host"
+		if err := s.meetingRepo.UpdateParticipant(newHostParticipant); err != nil {
+			// 记录错误但不阻止转交
+			fmt.Printf("Warning: failed to update new host role: %v\n", err)
+		}
+	}
+
+	return nil
 }
 
 // generateInviteCode generates a random 4-digit invite code

@@ -29,6 +29,7 @@ type MeetingRepository interface {
 	GetActiveParticipantByUserID(userID int64) (*model.MeetingParticipant, error)
 	RemoveParticipant(id int64) error
 	UpdateParticipant(participant *model.MeetingParticipant) error
+	UpdateHostUserID(meetingID int64, newHostUserID int64) error
 }
 
 // ParticipantWithUser contains participant information with user details
@@ -487,6 +488,28 @@ func (r *meetingRepository) UpdateParticipant(participant *model.MeetingParticip
 	query := `UPDATE meeting_participants SET role = $1 WHERE id = $2`
 
 	result, err := r.db.Exec(query, participant.Role, participant.ID)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
+}
+
+// UpdateHostUserID 更新会议的主持人ID
+func (r *meetingRepository) UpdateHostUserID(meetingID int64, newHostUserID int64) error {
+	query := `UPDATE meetings SET host_user_id = $1, updated_at = $2 WHERE id = $3`
+
+	now := time.Now()
+	result, err := r.db.Exec(query, newHostUserID, now, meetingID)
 	if err != nil {
 		return err
 	}

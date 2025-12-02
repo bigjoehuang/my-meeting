@@ -369,6 +369,24 @@ class ApiService {
     }
   }
 
+  /// 转交主持人身份（仅当前主持人）
+  Future<void> transferHost(int meetingId, int newHostUserId) async {
+    try {
+      final response = await _dio.post(
+        ApiConfig.transferHostEndpoint(meetingId),
+        data: {
+          'new_host_user_id': newHostUserId,
+        },
+      );
+      if (response.data['code'] != 200) {
+        throw Exception(response.data['message'] ?? '转交主持人身份失败');
+      }
+    } catch (e) {
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '转交主持人身份失败，请稍后重试');
+      throw Exception(friendlyMessage);
+    }
+  }
+
   /// 获取参与者列表
   Future<List<Participant>> getParticipants(int meetingId) async {
     try {

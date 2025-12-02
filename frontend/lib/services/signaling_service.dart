@@ -23,6 +23,7 @@ enum SignalingMessageType {
   pong, // 心跳pong
   ack, // 消息确认
   signalStrength, // 信号强度
+  hostTransferred, // 主持人转交
   unknown,
 }
 
@@ -93,6 +94,9 @@ class SignalingMessage {
         break;
       case 'signal_strength':
         type = SignalingMessageType.signalStrength;
+        break;
+      case 'host_transferred':
+        type = SignalingMessageType.hostTransferred;
         break;
       default:
         type = SignalingMessageType.unknown;

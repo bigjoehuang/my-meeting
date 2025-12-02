@@ -571,6 +571,59 @@ class _MeetingScreenState extends State<MeetingScreen> {
             }
           }
         }
+      } else if (message.type == SignalingMessageType.hostTransferred) {
+        // 处理主持人转交消息
+        if (mounted) {
+          final oldHostUserId = message.data['old_host_user_id'] as int?;
+          final newHostUserId = message.data['new_host_user_id'] as int?;
+          if (oldHostUserId != null && newHostUserId != null) {
+            final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+            final authProvider = Provider.of<AuthProvider>(context, listen: false);
+            final currentUserId = authProvider.currentUser?.id;
+            
+            // 更新参与者角色（会议信息已在transferHost方法中更新）
+            meetingProvider.updateParticipantRole(oldHostUserId, 'participant');
+            meetingProvider.updateParticipantRole(newHostUserId, 'host');
+            
+            // 重新加载会议信息以获取最新的主持人ID
+            meetingProvider.loadParticipants().catchError((e) {
+              debugPrint('重新加载参与者列表失败: $e');
+            });
+            
+            // 显示系统消息
+            setState(() {
+              final newHostParticipant = meetingProvider.participants.firstWhere(
+                (p) => p.userId == newHostUserId,
+                orElse: () => Participant(
+                  userId: newHostUserId,
+                  username: '',
+                  nickname: '用户$newHostUserId',
+                  role: 'host',
+                  joinedAt: DateTime.now(),
+                ),
+              );
+              _messages.add(ChatMessage(
+                id: DateTime.now().millisecondsSinceEpoch,
+                meetingId: widget.meeting.id,
+                senderUserId: 0, // 系统消息
+                messageType: 'system',
+                content: '主持人身份已转交给 ${newHostParticipant.nickname.isNotEmpty ? newHostParticipant.nickname : newHostParticipant.username}',
+                sentAt: DateTime.now(),
+              ));
+            });
+            
+            // 如果是自己被转交为主持人，显示提示
+            if (currentUserId == newHostUserId && mounted && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('您已成为会议主持人'),
+                  duration: Duration(seconds: 3),
+                  backgroundColor: Colors.green,
+                ),
+              );
+            }
+          }
+        }
       } else if (message.type == SignalingMessageType.kick) {
         // 处理被主持人移除的消息
         if (mounted) {
@@ -2034,8 +2087,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
                               Builder(
                                 builder: (context) {
                                   final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                                  final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
                                   final currentUserId = authProvider.currentUser?.id;
-                                  final isHost = widget.meeting.hostUserId == currentUserId;
+                                  // 使用meetingProvider中的会议信息（可能已更新）或widget中的会议信息
+                                  final currentHostUserId = meetingProvider.currentMeeting?.hostUserId ?? widget.meeting.hostUserId;
+                                  final isHost = currentHostUserId == currentUserId;
                                   final isSelf = participant.userId == currentUserId;
                                   
                                   // 自己可见自己的信号强度，主持人可见所有人的信号强度
@@ -2059,82 +2115,142 @@ class _MeetingScreenState extends State<MeetingScreen> {
                               ),
                               const SizedBox(width: 8),
                               // 主持人可以控制其他人的麦克风和移除参会者
-                              if (widget.meeting.hostUserId == Provider.of<AuthProvider>(context, listen: false).currentUser?.id &&
-                                  !participant.isHost) ...[
-                                IconButton(
-                                  icon: Icon(
-                                    participant.isMuted ? Icons.volume_up : Icons.volume_off,
-                                    size: 18,
-                                    color: participant.isMuted ? Colors.green : Colors.orange,
-                                  ),
-                                  onPressed: () async {
-                                    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-                                    final success = await meetingProvider.controlParticipantMute(
-                                      participant.userId,
-                                      !participant.isMuted,
-                                    );
-                                    if (mounted && context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(success
-                                              ? (participant.isMuted ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话' : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}')
-                                              : '操作失败'),
-                                          duration: const Duration(seconds: 2),
-                                          backgroundColor: success ? Colors.green : Colors.red,
+                              Builder(
+                                builder: (context) {
+                                  final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                                  final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                                  final currentUserId = authProvider.currentUser?.id;
+                                  // 使用meetingProvider中的会议信息（可能已更新）或widget中的会议信息
+                                  final currentHostUserId = meetingProvider.currentMeeting?.hostUserId ?? widget.meeting.hostUserId;
+                                  final isCurrentHost = currentHostUserId == currentUserId;
+                                  
+                                  if (isCurrentHost && !participant.isHost) {
+                                    return Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          icon: Icon(
+                                            participant.isMuted ? Icons.volume_up : Icons.volume_off,
+                                            size: 18,
+                                            color: participant.isMuted ? Colors.green : Colors.orange,
+                                          ),
+                                          onPressed: () async {
+                                            final success = await meetingProvider.controlParticipantMute(
+                                              participant.userId,
+                                              !participant.isMuted,
+                                            );
+                                            if (mounted && context.mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                SnackBar(
+                                                  content: Text(success
+                                                      ? (participant.isMuted ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话' : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}')
+                                                      : '操作失败'),
+                                                  duration: const Duration(seconds: 2),
+                                                  backgroundColor: success ? Colors.green : Colors.red,
+                                                ),
+                                              );
+                                            }
+                                          },
+                                          tooltip: participant.isMuted ? '允许说话' : '禁言',
                                         ),
-                                      );
-                                    }
-                                  },
-                                  tooltip: participant.isMuted ? '允许说话' : '禁言',
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.person_remove,
-                                    size: 18,
-                                    color: Colors.red,
-                                  ),
-                                  onPressed: () async {
-                                    // 确认对话框
-                                    final confirmed = await showDialog<bool>(
-                                      context: context,
-                                      builder: (context) => AlertDialog(
-                                        title: const Text('确认移除'),
-                                        content: Text('确定要移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 吗？'),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () => Navigator.of(context).pop(false),
-                                            child: const Text('取消'),
+                                        // 转交主持人按钮
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.swap_horiz,
+                                            size: 18,
+                                            color: Colors.blue,
                                           ),
-                                          TextButton(
-                                            onPressed: () => Navigator.of(context).pop(true),
-                                            style: TextButton.styleFrom(
-                                              foregroundColor: Colors.red,
-                                            ),
-                                            child: const Text('移除'),
+                                          onPressed: () async {
+                                            // 确认对话框
+                                            final confirmed = await showDialog<bool>(
+                                              context: context,
+                                              builder: (dialogContext) => AlertDialog(
+                                                title: const Text('转交主持人'),
+                                                content: Text('确定要将主持人身份转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 吗？\n\n转交后，您将失去主持人权限。'),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                                                    child: const Text('取消'),
+                                                  ),
+                                                  TextButton(
+                                                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                                                    style: TextButton.styleFrom(
+                                                      foregroundColor: Colors.blue,
+                                                    ),
+                                                    child: const Text('确认转交'),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                            if (confirmed == true && mounted && context.mounted) {
+                                              final success = await meetingProvider.transferHost(participant.userId);
+                                              if (mounted && context.mounted) {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(success
+                                                        ? '主持人身份已转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}'
+                                                        : '转交失败'),
+                                                    duration: const Duration(seconds: 3),
+                                                    backgroundColor: success ? Colors.green : Colors.red,
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          },
+                                          tooltip: '转交主持人',
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.person_remove,
+                                            size: 18,
+                                            color: Colors.red,
                                           ),
-                                        ],
-                                      ),
+                                          onPressed: () async {
+                                            // 确认对话框
+                                            final confirmed = await showDialog<bool>(
+                                              context: context,
+                                              builder: (dialogContext) => AlertDialog(
+                                                title: const Text('确认移除'),
+                                                content: Text('确定要移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 吗？'),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                                                    child: const Text('取消'),
+                                                  ),
+                                                  TextButton(
+                                                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                                                    style: TextButton.styleFrom(
+                                                      foregroundColor: Colors.red,
+                                                    ),
+                                                    child: const Text('移除'),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                            
+                                            if (confirmed == true && mounted) {
+                                              final success = await meetingProvider.removeParticipant(participant.userId);
+                                              if (mounted && context.mounted) {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(success
+                                                        ? '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}'
+                                                        : meetingProvider.error ?? '移除失败'),
+                                                    duration: const Duration(seconds: 2),
+                                                    backgroundColor: success ? Colors.green : Colors.red,
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          },
+                                          tooltip: '移除参会者',
+                                        ),
+                                      ],
                                     );
-                                    
-                                    if (confirmed == true && mounted) {
-                                      final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-                                      final success = await meetingProvider.removeParticipant(participant.userId);
-                                      if (mounted && context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(success
-                                                ? '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}'
-                                                : meetingProvider.error ?? '移除失败'),
-                                            duration: const Duration(seconds: 2),
-                                            backgroundColor: success ? Colors.green : Colors.red,
-                                          ),
-                                        );
-                                      }
-                                    }
-                                  },
-                                  tooltip: '移除参会者',
-                                ),
-                              ],
+                                  }
+                                  return const SizedBox.shrink();
+                                },
+                              ),
                               const SizedBox(width: 4),
                               Text(
                                 _formatTime(participant.joinedAt),

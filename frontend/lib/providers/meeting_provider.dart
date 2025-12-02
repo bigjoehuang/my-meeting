@@ -477,6 +477,50 @@ class MeetingProvider with ChangeNotifier {
     }
   }
 
+  /// 转交主持人身份（仅当前主持人）
+  Future<bool> transferHost(int newHostUserId) async {
+    if (_currentMeeting == null) {
+      return false;
+    }
+
+    try {
+      await _apiService.transferHost(_currentMeeting!.id, newHostUserId);
+      // 更新本地会议信息中的主持人ID
+      final oldHostUserId = _currentMeeting!.hostUserId;
+      _currentMeeting = Meeting(
+        id: _currentMeeting!.id,
+        meetingId: _currentMeeting!.meetingId,
+        title: _currentMeeting!.title,
+        description: _currentMeeting!.description,
+        hostUserId: newHostUserId,
+        maxParticipants: _currentMeeting!.maxParticipants,
+        startTime: _currentMeeting!.startTime,
+        endTime: _currentMeeting!.endTime,
+        createdAt: _currentMeeting!.createdAt,
+        isActive: _currentMeeting!.isActive,
+      );
+      // 更新参与者角色：原主持人变为participant，新主持人变为host
+      updateParticipantRole(oldHostUserId, 'participant');
+      updateParticipantRole(newHostUserId, 'host');
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = ErrorHandler.getFriendlyMessage(e, '转交主持人身份失败');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// 更新参与者的角色
+  void updateParticipantRole(int userId, String newRole) {
+    final index = _participants.indexWhere((p) => p.userId == userId);
+    if (index != -1) {
+      final participant = _participants[index];
+      _participants[index] = participant.copyWith(role: newRole);
+      notifyListeners();
+    }
+  }
+
   // 用于控制是否应该刷新参与者列表（由 UI 控制）
   bool _shouldRefreshParticipants = false;
 

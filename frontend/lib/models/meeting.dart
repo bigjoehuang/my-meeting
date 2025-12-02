@@ -160,13 +160,14 @@ class Participant {
     bool? isMutedByHost,
     bool? isOnline,
     int? signalStrength,
+    String? role,
   }) {
     return Participant(
       userId: userId,
       username: username,
       nickname: nickname,
       avatarUrl: avatarUrl,
-      role: role,
+      role: role ?? this.role,
       joinedAt: joinedAt,
       isMuted: isMuted ?? this.isMuted,
       isMutedByHost: isMutedByHost ?? this.isMutedByHost,
