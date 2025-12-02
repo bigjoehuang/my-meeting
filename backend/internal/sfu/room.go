@@ -144,7 +144,26 @@ func (r *Room) GetRecorder() *recording.Recorder {
 //   - track: 接收到的媒体流轨道（音频或视频）
 //   - receiver: RTP 接收器
 func (r *Room) ForwardTrack(sourcePeerID string, track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
-	log.Printf("Forwarding track %s (kind: %s) from peer %s to other peers", track.ID(), track.Kind(), sourcePeerID)
+	// Determine track type for logging
+	trackType := "video"
+	if track.Kind() == webrtc.RTPCodecTypeAudio {
+		trackType = "audio"
+	}
+	// Check if it's a screen share track (usually has "screen" in stream ID or track ID)
+	isScreenShare := false
+	if track.StreamID() != "" {
+		// Screen share tracks typically have "screen" in the stream ID
+		// This is a heuristic - actual implementation depends on client
+		isScreenShare = len(track.StreamID()) > 0 && (track.StreamID() == "screen" || 
+			len(track.StreamID()) > 6 && track.StreamID()[:6] == "screen")
+	}
+	
+	if isScreenShare {
+		log.Printf("Forwarding screen share track %s from peer %s to other peers", track.ID(), sourcePeerID)
+	} else {
+		log.Printf("Forwarding %s track %s (kind: %s) from peer %s to other peers", 
+			trackType, track.ID(), track.Kind(), sourcePeerID)
+	}
 	
 	// Check if recording is active and add track to recorder
 	r.mu.RLock()
@@ -153,7 +172,7 @@ func (r *Room) ForwardTrack(sourcePeerID string, track *webrtc.TrackRemote, rece
 	r.mu.RUnlock()
 	
 	if rec != nil && rec.IsActive() && hasPeer && track.Kind() == webrtc.RTPCodecTypeAudio {
-		// Only record audio tracks
+		// Only record audio tracks (not screen share video)
 		rec.AddTrack(sourcePeerID, sourcePeer.UserID, track)
 	}
 	

@@ -93,14 +93,18 @@ func (h *Hub) registerClient(client *Client) {
 	}).Info("Client registered")
 
 	// Send join notification to other clients in the meeting
+	// Include media state information
 	joinMessage := &Message{
 		Type:      "join",
 		From:      "server",
 		MeetingID: client.MeetingID,
 		Data: map[string]interface{}{
-			"user_id":  client.UserIDStr,
-			"username": client.Username,
-			"nickname": client.Username,
+			"user_id":          client.UserIDStr,
+			"username":         client.Username,
+			"nickname":         client.Username,
+			"is_muted":         client.IsMuted,
+			"is_video_on":      client.IsVideoOn,
+			"is_sharing_screen": client.IsSharingScreen,
 		},
 	}
 	

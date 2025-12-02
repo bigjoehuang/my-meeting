@@ -48,6 +48,7 @@ type Client struct {
 	IsMuted       bool // 麦克风状态
 	IsVideoOn    bool // 视频状态
 	IsMutedByHost bool // 是否被主持人禁言
+	IsSharingScreen bool // 屏幕共享状态
 }
 
 // Message represents a signaling message
@@ -156,7 +157,23 @@ func (c *Client) handleMessage(message *Message) {
 		}
 		// Broadcast status changes
 		c.hub.broadcast <- message
+	case "screen_share_start":
+		// Update local screen sharing status
+		c.IsSharingScreen = true
+		// Broadcast screen share start to other participants
+		c.hub.broadcast <- message
+		log.Printf("User %s started screen sharing in meeting %s", c.UserIDStr, c.MeetingID)
+	case "screen_share_stop":
+		// Update local screen sharing status
+		c.IsSharingScreen = false
+		// Broadcast screen share stop to other participants
+		c.hub.broadcast <- message
+		log.Printf("User %s stopped screen sharing in meeting %s", c.UserIDStr, c.MeetingID)
 	case "screen_share":
+		// Legacy support: handle generic screen_share message
+		if sharing, ok := message.Data["sharing"].(bool); ok {
+			c.IsSharingScreen = sharing
+		}
 		// Broadcast status changes
 		c.hub.broadcast <- message
 	case "chat":
