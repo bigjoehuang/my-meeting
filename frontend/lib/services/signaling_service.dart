@@ -16,6 +16,7 @@ enum SignalingMessageType {
   join,
   leave,
   connected,
+  meetingEnded, // 会议已结束
   unknown,
 }
 
@@ -69,6 +70,9 @@ class SignalingMessage {
       case 'connected':
         type = SignalingMessageType.connected;
         break;
+      case 'meeting_ended':
+        type = SignalingMessageType.meetingEnded;
+        break;
       default:
         type = SignalingMessageType.unknown;
     }
@@ -114,6 +118,9 @@ class SignalingMessage {
         break;
       case SignalingMessageType.connected:
         typeStr = 'connected';
+        break;
+      case SignalingMessageType.meetingEnded:
+        typeStr = 'meeting_ended';
         break;
       default:
         typeStr = 'unknown';

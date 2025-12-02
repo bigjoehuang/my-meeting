@@ -211,6 +211,20 @@ class WebRTCService {
     }
   }
 
+  /// 强制静音（被主持人禁言时调用）
+  Future<void> forceMute() async {
+    if (_localStream == null) return;
+
+    final audioTracks = _localStream!.getAudioTracks();
+    if (audioTracks.isNotEmpty) {
+      final audioTrack = audioTracks.first;
+      if (audioTrack.enabled) {
+        audioTrack.enabled = false;
+        // 不发送信令消息，因为这是被主持人强制禁言的
+      }
+    }
+  }
+
   /// 切换视频
   Future<void> toggleVideo() async {
     if (_localStream == null) return;

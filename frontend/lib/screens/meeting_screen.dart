@@ -397,13 +397,76 @@ class _MeetingScreenState extends State<MeetingScreen> {
         if (mounted) {
           final userIdStr = message.data['user_id'] as String?;
           final isMuted = message.data['muted'] as bool? ?? false;
+          final byHost = message.data['by_host'] as bool? ?? false;
           if (userIdStr != null) {
             final userId = int.tryParse(userIdStr);
             if (userId != null) {
               final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-              meetingProvider.updateParticipantMuteStatus(userId, isMuted);
+              final authProvider = Provider.of<AuthProvider>(context, listen: false);
+              final currentUserId = authProvider.currentUser?.id ?? 0;
+              
+              meetingProvider.updateParticipantMuteStatus(userId, isMuted, byHost: byHost);
+              
+              // 如果是自己被主持人禁言，自动关闭麦克风
+              if (userId == currentUserId && byHost && isMuted) {
+                // 被禁言时，强制关闭麦克风
+                if (!meetingProvider.isMuted) {
+                  meetingProvider.forceMute().then((_) {
+                    if (mounted && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('您已被主持人禁言，麦克风已自动关闭'),
+                          duration: Duration(seconds: 3),
+                          backgroundColor: Colors.orange,
+                        ),
+                      );
+                    }
+                  });
+                }
+              } else if (userId == currentUserId && byHost && !isMuted) {
+                // 主持人解除禁言
+                if (mounted && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('主持人已解除您的禁言，您可以自由控制麦克风'),
+                      duration: Duration(seconds: 3),
+                      backgroundColor: Colors.green,
+                    ),
+                  );
+                }
+              }
             }
           }
+        }
+      } else if (message.type == SignalingMessageType.meetingEnded) {
+        // 处理会议结束消息
+        if (mounted) {
+          final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+          final authProvider = Provider.of<AuthProvider>(context, listen: false);
+          final currentUserId = authProvider.currentUser?.id ?? 0;
+          final isHost = widget.meeting.hostUserId == currentUserId;
+          
+          // 显示提示
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isHost ? '会议已结束' : '会议已结束，正在退出...'),
+              duration: const Duration(seconds: 2),
+              backgroundColor: Colors.orange,
+            ),
+          );
+          
+          // 延迟退出，让用户看到提示
+          Future.delayed(const Duration(seconds: 1), () async {
+            if (mounted) {
+              // 清理会议状态
+              await meetingProvider.leaveMeeting();
+              
+              // 返回主页
+              if (mounted && context.mounted) {
+                Navigator.of(context).popUntil((route) => route.isFirst);
+              }
+            }
+          });
         }
       }
     });
@@ -1471,9 +1534,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
                                   !participant.isHost)
                                 IconButton(
                                   icon: Icon(
-                                    participant.isMuted ? Icons.mic : Icons.mic_off,
+                                    participant.isMuted ? Icons.volume_up : Icons.volume_off,
                                     size: 18,
-                                    color: Colors.blue,
+                                    color: participant.isMuted ? Colors.green : Colors.orange,
                                   ),
                                   onPressed: () async {
                                     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);

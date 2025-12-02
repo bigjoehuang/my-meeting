@@ -45,8 +45,9 @@ type Client struct {
 	peer *sfu.Peer
 
 	// Media state (real-time, not persisted)
-	IsMuted  bool // 麦克风状态
-	IsVideoOn bool // 视频状态
+	IsMuted       bool // 麦克风状态
+	IsVideoOn    bool // 视频状态
+	IsMutedByHost bool // 是否被主持人禁言
 }
 
 // Message represents a signaling message

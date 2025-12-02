@@ -10,12 +10,14 @@ class MeetingProvider with ChangeNotifier {
   final ApiService _apiService;
   final SignalingService _signalingService;
   final WebRTCService _webrtcService;
+  
+  // 暴露 webrtcService 供外部访问
+  WebRTCService get webrtcService => _webrtcService;
 
   MeetingProvider(this._apiService, this._signalingService, this._webrtcService);
 
   // 公开访问服务（用于界面直接使用）
   SignalingService get signalingService => _signalingService;
-  WebRTCService get webrtcService => _webrtcService;
   ApiService get apiService => _apiService;
 
   Meeting? _currentMeeting;
@@ -244,9 +246,37 @@ class MeetingProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// 获取当前用户是否被主持人禁言
+  bool isMutedByHost(int? currentUserId) {
+    if (_currentMeeting == null || currentUserId == null) return false;
+    final participant = _participants.firstWhere(
+      (p) => p.userId == currentUserId,
+      orElse: () => Participant(
+        userId: currentUserId,
+        username: '',
+        nickname: '',
+        role: 'participant',
+        joinedAt: DateTime.now(),
+      ),
+    );
+    return participant.isMutedByHost;
+  }
+
   /// 切换静音
-  Future<void> toggleMute() async {
+  Future<void> toggleMute({int? currentUserId}) async {
+    // 如果被主持人禁言，且尝试开启麦克风，则阻止
+    if (currentUserId != null && isMutedByHost(currentUserId) && _webrtcService.isMuted) {
+      // 被禁言时不能自己开启麦克风
+      return;
+    }
+    
     await _webrtcService.toggleMute();
+    notifyListeners();
+  }
+
+  /// 强制静音（被主持人禁言时调用）
+  Future<void> forceMute() async {
+    await _webrtcService.forceMute();
     notifyListeners();
   }
 
@@ -287,7 +317,10 @@ class MeetingProvider with ChangeNotifier {
       
       // 只在参与者真正变化时才通知，避免频繁更新
       if (updatedParticipants.length != _participants.length ||
-          !updatedParticipants.every((p) => _participants.any((old) => old.userId == p.userId && old.isMuted == p.isMuted))) {
+          !updatedParticipants.every((p) => _participants.any((old) => 
+            old.userId == p.userId && 
+            old.isMuted == p.isMuted && 
+            old.isMutedByHost == p.isMutedByHost))) {
         _participants = updatedParticipants;
         notifyListeners();
       }
@@ -299,10 +332,15 @@ class MeetingProvider with ChangeNotifier {
   }
 
   /// 更新参与者的麦克风状态（通过 WebSocket 消息）
-  void updateParticipantMuteStatus(int userId, bool isMuted) {
+  void updateParticipantMuteStatus(int userId, bool isMuted, {bool? byHost}) {
     final index = _participants.indexWhere((p) => p.userId == userId);
     if (index != -1) {
-      _participants[index] = _participants[index].copyWith(isMuted: isMuted);
+      final participant = _participants[index];
+      final isMutedByHost = byHost == true ? isMuted : (byHost == false ? false : participant.isMutedByHost);
+      _participants[index] = participant.copyWith(
+        isMuted: isMuted,
+        isMutedByHost: isMutedByHost,
+      );
       notifyListeners();
     }
   }
@@ -315,8 +353,8 @@ class MeetingProvider with ChangeNotifier {
 
     try {
       await _apiService.controlParticipantMute(_currentMeeting!.id, userId, isMuted);
-      // 立即更新本地状态
-      updateParticipantMuteStatus(userId, isMuted);
+      // 立即更新本地状态（标记为被主持人控制）
+      updateParticipantMuteStatus(userId, isMuted, byHost: true);
       return true;
     } catch (e) {
       _error = ErrorHandler.getFriendlyMessage(e, '控制麦克风失败');

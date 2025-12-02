@@ -253,6 +253,24 @@ func (h *Hub) GetClientMuteStatus(meetingID string, userID int64) bool {
 	return false // Default to unmuted if user not found
 }
 
+// GetClientMutedByHostStatus returns whether a user is muted by host in a meeting
+func (h *Hub) GetClientMutedByHostStatus(meetingID string, userID int64) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	clients, ok := h.meetings[meetingID]
+	if !ok {
+		return false // Default to not muted by host if not found
+	}
+
+	for client := range clients {
+		if client.UserID == userID {
+			return client.IsMutedByHost
+		}
+	}
+	return false // Default to not muted by host if user not found
+}
+
 // SetClientMuteStatus sets the mute status of a user in a meeting (host only)
 // Returns true if successful, false if user not found or not authorized
 func (h *Hub) SetClientMuteStatus(meetingID string, targetUserID int64, isMuted bool, hostUserID int64) bool {
@@ -279,6 +297,7 @@ func (h *Hub) SetClientMuteStatus(meetingID string, targetUserID int64, isMuted 
 
 	// Update mute status
 	targetClient.IsMuted = isMuted
+	targetClient.IsMutedByHost = isMuted // 如果被禁言，则 isMutedByHost 为 true；如果解除禁言，则为 false
 
 	// Broadcast mute status change to all clients in the meeting
 	muteMessage := &Message{

@@ -275,6 +275,9 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 		func(_ string, userID int64) bool {
 			return h.signalingHub.GetClientMuteStatus(meetingUUID, userID)
 		},
+		func(_ string, userID int64) bool {
+			return h.signalingHub.GetClientMutedByHostStatus(meetingUUID, userID)
+		},
 	)
 	if err != nil {
 		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get participants", err)
