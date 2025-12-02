@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -112,10 +111,8 @@ func (h *UserHandler) Login(c *gin.Context) {
 
 // GetUserProfile retrieves user profile by ID
 func (h *UserHandler) GetUserProfile(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := parseUserID(c)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid user ID", err)
 		return
 	}
 

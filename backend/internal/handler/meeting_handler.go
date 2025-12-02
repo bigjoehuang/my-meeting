@@ -33,11 +33,10 @@ func NewMeetingHandler(meetingService service.MeetingService, chatService servic
 
 // CreateMeeting creates a new meeting
 func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
-	userID := c.GetInt64("user_id")
-	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+	if !requireAuth(c) {
 		return
 	}
+	userID := getUserID(c)
 
 	var req struct {
 		Title           string    `json:"title" binding:"required,max=200"`
@@ -73,10 +72,8 @@ func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 
 // GetMeeting retrieves a meeting by ID
 func (h *MeetingHandler) GetMeeting(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := parseMeetingID(c)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -99,16 +96,13 @@ func (h *MeetingHandler) GetMeeting(c *gin.Context) {
 
 // CreateInvitation creates a new invitation for a meeting
 func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
-	userID := c.GetInt64("user_id")
-	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+	if !requireAuth(c) {
 		return
 	}
+	userID := getUserID(c)
 
-	idStr := c.Param("id")
-	meetingID, err := strconv.ParseInt(idStr, 10, 64)
+	meetingID, err := parseMeetingID(c)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -129,21 +123,20 @@ func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 	}
 
 	middleware.SuccessResponse(c, http.StatusCreated, "Invitation created successfully", gin.H{
-		"invite_code": invitation.InviteCode,
-		"max_uses":    invitation.MaxUses,
+		"invite_code":  invitation.InviteCode,
+		"max_uses":     invitation.MaxUses,
 		"current_uses": invitation.UsedCount,
-		"expires_at":  invitation.ExpiresAt.Format(time.RFC3339),
+		"expires_at":   invitation.ExpiresAt.Format(time.RFC3339),
 	})
 }
 
 // JoinMeeting adds user to a meeting using invitation code
 // Now only requires invite code, no meeting ID needed
 func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
-	userID := c.GetInt64("user_id")
-	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+	if !requireAuth(c) {
 		return
 	}
+	userID := getUserID(c)
 
 	var req struct {
 		InviteCode string `json:"invite_code" binding:"required"`
@@ -179,13 +172,10 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	user, err := h.userService.GetUserByID(userID)
 	if err == nil {
 		// Send system message: user joined
-		username := user.Nickname
-		if username == "" {
-			username = user.Username
-		}
+		username := getUserDisplayName(user)
 		// Save system message to database
 		_, _ = h.chatService.SendMessage(invitation.MeetingID, 0, "system", fmt.Sprintf("%s 加入了会议", username))
-		
+
 		// Broadcast system message via WebSocket
 		if h.signalingHub != nil {
 			h.signalingHub.BroadcastSystemMessage(meeting.MeetingID.String(), "join", map[string]interface{}{
@@ -213,11 +203,10 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 
 // LeaveMeeting handles user leaving a meeting
 func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
-	userID := c.GetInt64("user_id")
-	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+	if !requireAuth(c) {
 		return
 	}
+	userID := getUserID(c)
 
 	var req struct {
 		MeetingID int64 `json:"meeting_id" binding:"required"`
@@ -238,14 +227,10 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 	// Get user information before leaving
 	user, err := h.userService.GetUserByID(userID)
 	if err == nil {
-		// Send system message: user leaving
-		username := user.Nickname
-		if username == "" {
-			username = user.Username
-		}
+		username := getUserDisplayName(user)
 		// Save system message to database
 		_, _ = h.chatService.SendMessage(req.MeetingID, 0, "system", fmt.Sprintf("%s 离开了会议", username))
-		
+
 		// Broadcast system message via WebSocket
 		if h.signalingHub != nil {
 			h.signalingHub.BroadcastSystemMessage(meeting.MeetingID.String(), "leave", map[string]interface{}{
@@ -270,10 +255,8 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 
 // GetMeetingParticipants retrieves all participants of a meeting
 func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := parseMeetingID(c)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -291,11 +274,10 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 
 // GetUserActiveMeeting retrieves the active meeting that the current user is in
 func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
-	userID := c.GetInt64("user_id")
-	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+	if !requireAuth(c) {
 		return
 	}
+	userID := getUserID(c)
 
 	meeting, err := h.meetingService.GetUserActiveMeeting(userID)
 	if err != nil {
@@ -320,16 +302,13 @@ func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
 
 // EndMeeting ends a meeting (only host can do this)
 func (h *MeetingHandler) EndMeeting(c *gin.Context) {
-	userID := c.GetInt64("user_id")
-	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+	if !requireAuth(c) {
 		return
 	}
+	userID := getUserID(c)
 
-	idStr := c.Param("id")
-	meetingID, err := strconv.ParseInt(idStr, 10, 64)
+	meetingID, err := parseMeetingID(c)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 

@@ -24,16 +24,13 @@ func NewChatHandler(chatService service.ChatService) *ChatHandler {
 
 // SendMessage sends a new chat message
 func (h *ChatHandler) SendMessage(c *gin.Context) {
-	userID := c.GetInt64("user_id")
-	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+	if !requireAuth(c) {
 		return
 	}
+	userID := getUserID(c)
 
-	idStr := c.Param("id")
-	meetingID, err := strconv.ParseInt(idStr, 10, 64)
+	meetingID, err := parseMeetingID(c)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -65,10 +62,8 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 
 // GetMessages retrieves chat messages from a meeting
 func (h *ChatHandler) GetMessages(c *gin.Context) {
-	idStr := c.Param("id")
-	meetingID, err := strconv.ParseInt(idStr, 10, 64)
+	meetingID, err := parseMeetingID(c)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -100,16 +95,12 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 
 // DeleteMessage deletes a message
 func (h *ChatHandler) DeleteMessage(c *gin.Context) {
-	userID := c.GetInt64("user_id")
-	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+	if !requireAuth(c) {
 		return
 	}
 
-	msgIDStr := c.Param("messageId")
-	messageID, err := strconv.ParseInt(msgIDStr, 10, 64)
+	messageID, err := parseIDParam(c, "messageId")
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid message ID", err)
 		return
 	}
 
@@ -135,10 +126,8 @@ func NewRecordingHandler(recordingService service.RecordingService) *RecordingHa
 
 // GetRecordings retrieves all recordings for a meeting
 func (h *RecordingHandler) GetRecordings(c *gin.Context) {
-	idStr := c.Param("id")
-	meetingID, err := strconv.ParseInt(idStr, 10, 64)
+	meetingID, err := parseMeetingID(c)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid meeting ID", err)
 		return
 	}
 
@@ -156,10 +145,8 @@ func (h *RecordingHandler) GetRecordings(c *gin.Context) {
 
 // GetRecording retrieves a recording by ID
 func (h *RecordingHandler) GetRecording(c *gin.Context) {
-	idStr := c.Param("recordingId")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := parseIDParam(c, "recordingId")
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid recording ID", err)
 		return
 	}
 

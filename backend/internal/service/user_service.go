@@ -94,7 +94,8 @@ func (s *userService) LoginUser(username, password string) (*model.User, error) 
 	}
 
 	if err := s.userRepo.UpdateLastLogin(user.ID); err != nil {
-		fmt.Printf("Failed to update last login: %v\n", err)
+		// Log error but don't fail login
+		// Last login update is not critical for authentication
 	}
 
 	return user, nil
