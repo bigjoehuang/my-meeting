@@ -20,40 +20,65 @@ type UserRepository interface {
 
 // userRepository implements UserRepository interface
 type userRepository struct {
-	db *sql.DB
+	db      *sql.DB
+	adapter *SQLAdapter
 }
 
 // NewUserRepository creates a new instance of UserRepository
 func NewUserRepository(db *sql.DB) UserRepository {
-	return &userRepository{db: db}
+	return &userRepository{
+		db:      db,
+		adapter: NewSQLAdapter(),
+	}
 }
 
 // Create inserts a new user into the database
 func (r *userRepository) Create(user *model.User) error {
-	query := `
-		INSERT INTO users (username, email, password_hash, nickname, avatar_url, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, created_at, updated_at`
-
 	now := time.Now()
-	err := r.db.QueryRow(query, user.Username, user.Email, user.PasswordHash, user.Nickname, user.AvatarURL, now, now).
-		Scan(&user.ID, &user.CreatedAt, &user.UpdatedAt)
-
-	if err != nil {
-		return err
+	
+	if r.adapter.IsMySQL() {
+		query := `
+			INSERT INTO users (username, email, password_hash, nickname, avatar_url, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`
+		
+		result, err := r.db.Exec(query, user.Username, user.Email, user.PasswordHash, user.Nickname, user.AvatarURL, now, now)
+		if err != nil {
+			return err
+		}
+		
+		id, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		user.ID = id
+		user.CreatedAt = now
+		user.UpdatedAt = now
+		return nil
+	} else {
+		query := `
+			INSERT INTO users (username, email, password_hash, nickname, avatar_url, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			RETURNING id, created_at, updated_at`
+		
+		err := r.db.QueryRow(query, user.Username, user.Email, user.PasswordHash, user.Nickname, user.AvatarURL, now, now).
+			Scan(&user.ID, &user.CreatedAt, &user.UpdatedAt)
+		
+		if err != nil {
+			return err
+		}
+		
+		user.CreatedAt = now
+		user.UpdatedAt = now
+		return nil
 	}
-
-	user.CreatedAt = now
-	user.UpdatedAt = now
-	return nil
 }
 
 // GetByID retrieves a user by ID
 func (r *userRepository) GetByID(id int64) (*model.User, error) {
-	query := `
+	query := r.adapter.ConvertPlaceholders(`
 		SELECT id, username, email, password_hash, nickname, avatar_url, created_at, updated_at, last_login_at, is_active
 		FROM users
-		WHERE id = $1`
+		WHERE id = $1`)
 
 	user := &model.User{}
 	err := r.db.QueryRow(query, id).
@@ -72,10 +97,10 @@ func (r *userRepository) GetByID(id int64) (*model.User, error) {
 
 // GetByUsername retrieves a user by username
 func (r *userRepository) GetByUsername(username string) (*model.User, error) {
-	query := `
+	query := r.adapter.ConvertPlaceholders(`
 		SELECT id, username, email, password_hash, nickname, avatar_url, created_at, updated_at, last_login_at, is_active
 		FROM users
-		WHERE username = $1`
+		WHERE username = $1`)
 
 	user := &model.User{}
 	err := r.db.QueryRow(query, username).
@@ -94,10 +119,10 @@ func (r *userRepository) GetByUsername(username string) (*model.User, error) {
 
 // GetByEmail retrieves a user by email
 func (r *userRepository) GetByEmail(email string) (*model.User, error) {
-	query := `
+	query := r.adapter.ConvertPlaceholders(`
 		SELECT id, username, email, password_hash, nickname, avatar_url, created_at, updated_at, last_login_at, is_active
 		FROM users
-		WHERE email = $1`
+		WHERE email = $1`)
 
 	user := &model.User{}
 	err := r.db.QueryRow(query, email).
@@ -116,10 +141,10 @@ func (r *userRepository) GetByEmail(email string) (*model.User, error) {
 
 // Update updates a user's information
 func (r *userRepository) Update(user *model.User) error {
-	query := `
+	query := r.adapter.ConvertPlaceholders(`
 		UPDATE users
 		SET username = $1, email = $2, nickname = $3, avatar_url = $4, updated_at = $5
-		WHERE id = $6`
+		WHERE id = $6`)
 
 	now := time.Now()
 	result, err := r.db.Exec(query, user.Username, user.Email, user.Nickname, user.AvatarURL, now, user.ID)
@@ -142,7 +167,7 @@ func (r *userRepository) Update(user *model.User) error {
 
 // Delete removes a user from the database
 func (r *userRepository) Delete(id int64) error {
-	query := `DELETE FROM users WHERE id = $1`
+	query := r.adapter.ConvertPlaceholders(`DELETE FROM users WHERE id = $1`)
 
 	result, err := r.db.Exec(query, id)
 	if err != nil {
@@ -163,7 +188,7 @@ func (r *userRepository) Delete(id int64) error {
 
 // UpdateLastLogin updates the last login time for a user
 func (r *userRepository) UpdateLastLogin(id int64) error {
-	query := `UPDATE users SET last_login_at = $1 WHERE id = $2`
+	query := r.adapter.ConvertPlaceholders(`UPDATE users SET last_login_at = $1 WHERE id = $2`)
 
 	now := time.Now()
 	result, err := r.db.Exec(query, now, id)

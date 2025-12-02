@@ -9,12 +9,13 @@ server:
   mode: debug # debug, release
 
 database:
+  type: postgres # 数据库类型: postgres 或 mysql
   host: localhost
-  port: 5432
+  port: 5432 # PostgreSQL默认端口5432，MySQL默认端口3306
   user: meeting_user
   password: meeting_pass
   dbname: meeting_app
-  sslmode: disable
+  sslmode: disable # 仅PostgreSQL使用，MySQL不使用此选项
 
 redis:
   addr: localhost:6379

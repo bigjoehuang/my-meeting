@@ -28,12 +28,13 @@ type ServerConfig struct {
 
 // DatabaseConfig holds database configuration
 type DatabaseConfig struct {
+	Type     string `mapstructure:"type"`     // "postgres" or "mysql"
 	Host     string `mapstructure:"host"`
 	Port     int    `mapstructure:"port"`
 	User     string `mapstructure:"user"`
 	Password string `mapstructure:"password"`
 	DBName   string `mapstructure:"dbname"`
-	SSLMode  string `mapstructure:"sslmode"`
+	SSLMode  string `mapstructure:"sslmode"` // Only for PostgreSQL
 }
 
 // RedisConfig holds Redis configuration
@@ -221,12 +222,13 @@ func setDefaults() {
 	viper.SetDefault("server.mode", "debug")
 
 	// Database defaults
+	viper.SetDefault("database.type", "postgres") // "postgres" or "mysql"
 	viper.SetDefault("database.host", "localhost")
-	viper.SetDefault("database.port", 5432)
+	viper.SetDefault("database.port", 5432) // PostgreSQL default, MySQL uses 3306
 	viper.SetDefault("database.user", "meeting_user")
 	viper.SetDefault("database.password", "meeting_pass")
 	viper.SetDefault("database.dbname", "meeting_app")
-	viper.SetDefault("database.sslmode", "disable")
+	viper.SetDefault("database.sslmode", "disable") // Only for PostgreSQL
 
 	// Redis defaults
 	viper.SetDefault("redis.addr", "localhost:6379")

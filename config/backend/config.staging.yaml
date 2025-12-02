@@ -6,12 +6,13 @@ server:
   mode: release # 预发布环境使用release模式
 
 database:
+  type: ${MEETING_DATABASE_TYPE:-postgres} # 数据库类型: postgres 或 mysql
   host: ${MEETING_DATABASE_HOST:-staging-db.example.com}
-  port: 5432
+  port: ${MEETING_DATABASE_PORT:-5432} # PostgreSQL默认5432，MySQL默认3306
   user: ${MEETING_DATABASE_USER:-meeting_user}
   password: ${MEETING_DATABASE_PASSWORD} # 必须通过环境变量设置
-  dbname: meeting_app_staging
-  sslmode: require # 预发布环境要求SSL
+  dbname: ${MEETING_DATABASE_DBNAME:-meeting_app_staging}
+  sslmode: ${MEETING_DATABASE_SSLMODE:-require} # 仅PostgreSQL使用，预发布环境建议require
 
 redis:
   addr: ${MEETING_REDIS_ADDR:-staging-redis.example.com:6379}
