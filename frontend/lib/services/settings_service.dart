@@ -41,7 +41,7 @@ class SettingsService {
   Future<bool> resetToDefault() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return await prefs.setString(_keyServerBaseUrl, _defaultServerBaseUrl);
+      return await prefs.setString(_keyServerBaseUrl, ApiConfig.defaultBaseUrl);
     } catch (e) {
       debugPrint('重置服务器地址失败: $e');
       return false;
@@ -50,7 +50,7 @@ class SettingsService {
 
   /// 获取默认服务器地址
   String getDefaultServerBaseUrl() {
-    return _defaultServerBaseUrl;
+    return ApiConfig.defaultBaseUrl;
   }
 }
 

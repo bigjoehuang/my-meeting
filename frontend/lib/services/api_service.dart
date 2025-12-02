@@ -31,13 +31,20 @@ class ApiService {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
         final token = _authService.token;
-        if (token != null) {
+        if (token != null && token.isNotEmpty) {
           options.headers['Authorization'] = 'Bearer $token';
+          debugPrint('✅ 添加 Authorization header: Bearer ${token.substring(0, token.length > 20 ? 20 : token.length)}...');
+        } else {
+          debugPrint('⚠️ 警告: token 为空，无法添加 Authorization header');
+          debugPrint('   当前登录状态: ${_authService.isLoggedIn}');
+          debugPrint('   当前用户: ${_authService.currentUser?.username ?? "null"}');
         }
         handler.next(options);
       },
       onError: (error, handler) {
         if (error.response?.statusCode == 401) {
+          debugPrint('❌ 401 错误: Token 过期或无效');
+          debugPrint('   响应数据: ${error.response?.data}');
           // Token 过期，清除认证信息
           _authService.logout();
         }

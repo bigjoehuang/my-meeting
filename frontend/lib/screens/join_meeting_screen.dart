@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/meeting_provider.dart';
+import '../providers/auth_provider.dart';
 import 'meeting_screen.dart';
 
 /// 加入会议界面
@@ -24,6 +25,21 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
 
   Future<void> _handleJoinMeeting() async {
     if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    // 检查用户是否已登录
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (!authProvider.isLoggedIn) {
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('请先登录'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        Navigator.of(context).pushReplacementNamed('/login');
+      }
       return;
     }
 
