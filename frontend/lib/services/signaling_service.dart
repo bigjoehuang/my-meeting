@@ -18,6 +18,7 @@ enum SignalingMessageType {
   leave,
   connected,
   meetingEnded, // 会议已结束
+  kick, // 被主持人移除
   ping, // 心跳ping
   pong, // 心跳pong
   ack, // 消息确认
@@ -77,6 +78,9 @@ class SignalingMessage {
       case 'meeting_ended':
         type = SignalingMessageType.meetingEnded;
         break;
+      case 'kick':
+        type = SignalingMessageType.kick;
+        break;
       case 'ping':
         type = SignalingMessageType.ping;
         break;
@@ -134,6 +138,9 @@ class SignalingMessage {
         break;
       case SignalingMessageType.meetingEnded:
         typeStr = 'meeting_ended';
+        break;
+      case SignalingMessageType.kick:
+        typeStr = 'kick';
         break;
       case SignalingMessageType.ping:
         typeStr = 'ping';

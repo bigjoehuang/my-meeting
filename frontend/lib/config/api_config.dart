@@ -46,5 +46,6 @@ class ApiConfig {
   // 结束会议（主持人专用）
   static String endMeetingEndpoint(int meetingId) => '/meetings/$meetingId/end';
   static String controlParticipantMuteEndpoint(int meetingId) => '/meetings/$meetingId/participants/mute';
+  static String removeParticipantEndpoint(int meetingId) => '/meetings/$meetingId/participants/remove';
 }
 

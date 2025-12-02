@@ -60,6 +60,7 @@ func RegisterRoutes(router *gin.Engine, services *service.ServiceFactory) {
 			meetingGroup.POST("/:id/invitations", meetingHandler.CreateInvitation)
 			meetingGroup.GET("/:id/participants", meetingHandler.GetMeetingParticipants)
 			meetingGroup.POST("/:id/participants/mute", meetingHandler.ControlParticipantMute) // Control participant mute (host only)
+			meetingGroup.POST("/:id/participants/remove", meetingHandler.RemoveParticipant)     // Remove participant (host only)
 			meetingGroup.GET("/:id/recordings", recordingHandler.GetRecordings)
 			meetingGroup.GET("/:id/recordings/:recordingId", recordingHandler.GetRecording)
 			meetingGroup.GET("/user/active", meetingHandler.GetUserActiveMeeting)

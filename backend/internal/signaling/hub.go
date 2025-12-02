@@ -323,6 +323,84 @@ func (h *Hub) SetClientMuteStatus(meetingID string, targetUserID int64, isMuted 
 	return true
 }
 
+// RemoveParticipant removes a participant from the meeting (host only)
+// Sends a kick message to the target participant and removes them from the meeting
+func (h *Hub) RemoveParticipant(meetingID string, targetUserID int64, hostUserID int64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	clients, ok := h.meetings[meetingID]
+	if !ok {
+		return false
+	}
+
+	// Find target client
+	var targetClient *Client
+	for client := range clients {
+		if client.UserID == targetUserID {
+			targetClient = client
+			break
+		}
+	}
+
+	if targetClient == nil {
+		return false
+	}
+
+	// Send kick message to target participant
+	kickMessage := &Message{
+		Type:      "kick",
+		From:      "server",
+		To:        targetClient.UserIDStr,
+		MeetingID: meetingID,
+		Data: map[string]interface{}{
+			"user_id": targetClient.UserIDStr,
+			"reason":  "removed_by_host",
+		},
+	}
+
+	// Send kick message to target client
+	select {
+	case targetClient.send <- kickMessage:
+		// Close the connection after sending the message
+		close(targetClient.send)
+		delete(clients, targetClient)
+	default:
+		close(targetClient.send)
+		delete(clients, targetClient)
+	}
+
+	// Broadcast leave notification to other clients
+	leaveMessage := &Message{
+		Type:      "leave",
+		From:      "server",
+		MeetingID: meetingID,
+		Data: map[string]interface{}{
+			"user_id":  targetClient.UserIDStr,
+			"username": targetClient.Username,
+			"nickname": targetClient.Username,
+		},
+	}
+
+	for client := range clients {
+		select {
+		case client.send <- leaveMessage:
+		default:
+			close(client.send)
+			delete(clients, client)
+		}
+	}
+
+	if len(clients) == 0 {
+		delete(h.meetings, meetingID)
+	}
+
+	log.Printf("Participant removed: UserID=%d, MeetingID=%s, Remaining=%d",
+		targetUserID, meetingID, len(clients))
+
+	return true
+}
+
 // BroadcastSystemMessage broadcasts a system message to all clients in a meeting
 func (h *Hub) BroadcastSystemMessage(meetingUUID string, messageType string, data map[string]interface{}) {
 	h.mu.RLock()

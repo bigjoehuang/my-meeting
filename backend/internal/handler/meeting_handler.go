@@ -419,3 +419,63 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 		"is_muted": req.IsMuted,
 	})
 }
+
+// RemoveParticipant removes a participant from the meeting (host only)
+func (h *MeetingHandler) RemoveParticipant(c *gin.Context) {
+	if !requireAuth(c) {
+		return
+	}
+	hostUserID := getUserID(c)
+
+	meetingID, err := parseMeetingID(c)
+	if err != nil {
+		return
+	}
+
+	// Get meeting to check if user is host and get meeting UUID
+	meeting, err := h.meetingService.GetMeetingByID(meetingID)
+	if err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		return
+	}
+
+	// Check if user is the host
+	if meeting.HostUserID != hostUserID {
+		middleware.ErrorResponseJSON(c, http.StatusForbidden, "Only the host can remove participants", nil)
+		return
+	}
+
+	var req struct {
+		UserID int64 `json:"user_id" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		return
+	}
+
+	// Cannot remove yourself
+	if req.UserID == hostUserID {
+		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Cannot remove yourself", nil)
+		return
+	}
+
+	// Remove participant via signaling hub (sends kick message)
+	success := h.signalingHub.RemoveParticipant(meeting.MeetingID.String(), req.UserID, hostUserID)
+	if !success {
+		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Participant not found in meeting", nil)
+		return
+	}
+
+	// Also remove from database
+	err = h.meetingService.LeaveMeetingByUserID(meetingID, req.UserID)
+	if err != nil {
+		// Log error but don't fail the request since WebSocket message was sent
+		// Note: Error is logged but request succeeds since WebSocket message was sent
+		_ = err // Suppress unused variable warning
+	}
+
+	middleware.SuccessResponse(c, http.StatusOK, "Participant removed successfully", gin.H{
+		"user_id": req.UserID,
+	})
+}

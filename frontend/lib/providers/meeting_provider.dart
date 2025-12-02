@@ -447,6 +447,24 @@ class MeetingProvider with ChangeNotifier {
     }
   }
 
+  /// 移除参会者（仅主持人）
+  Future<bool> removeParticipant(int userId) async {
+    if (_currentMeeting == null) {
+      return false;
+    }
+
+    try {
+      await _apiService.removeParticipant(_currentMeeting!.id, userId);
+      // 立即从本地列表中移除
+      removeParticipantFromWebSocket(userId);
+      return true;
+    } catch (e) {
+      _error = ErrorHandler.getFriendlyMessage(e, '移除参会者失败');
+      notifyListeners();
+      return false;
+    }
+  }
+
   // 用于控制是否应该刷新参与者列表（由 UI 控制）
   bool _shouldRefreshParticipants = false;
 

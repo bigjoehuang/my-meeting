@@ -351,6 +351,24 @@ class ApiService {
     }
   }
 
+  /// 移除参会者（仅主持人）
+  Future<void> removeParticipant(int meetingId, int userId) async {
+    try {
+      final response = await _dio.post(
+        ApiConfig.removeParticipantEndpoint(meetingId),
+        data: {
+          'user_id': userId,
+        },
+      );
+      if (response.data['code'] != 200) {
+        throw Exception(response.data['message'] ?? '移除参会者失败');
+      }
+    } catch (e) {
+      final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '移除参会者失败，请稍后重试');
+      throw Exception(friendlyMessage);
+    }
+  }
+
   /// 获取参与者列表
   Future<List<Participant>> getParticipants(int meetingId) async {
     try {
