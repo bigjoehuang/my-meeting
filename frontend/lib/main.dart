@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'services/auth_service.dart';
@@ -10,10 +11,14 @@ import 'providers/meeting_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'config/api_config.dart';
+import 'middleware/global_error_handler.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 初始化全局错误处理器
+  final globalErrorHandler = GlobalErrorHandler();
+  
   // 抑制键盘事件警告（这是 Flutter 框架在 macOS 上的已知问题，不影响功能）
   FlutterError.onError = (FlutterErrorDetails details) {
     // 如果是键盘事件警告，忽略它
@@ -22,8 +27,28 @@ void main() async {
       // 这是 Flutter 框架的已知问题，可以安全忽略
       return;
     }
+    
+    // 使用全局错误处理器处理Flutter错误
+    globalErrorHandler.handleError(
+      details,
+      details.stack,
+      context: 'Flutter框架',
+      showToUser: false, // Flutter框架错误通常不需要显示给用户
+    );
+    
     // 其他错误正常处理
     FlutterError.presentError(details);
+  };
+  
+  // 捕获异步错误
+  PlatformDispatcher.instance.onError = (error, stack) {
+    globalErrorHandler.handleError(
+      error,
+      stack,
+      context: '异步错误',
+      showToUser: true,
+    );
+    return true;
   };
 
   // 初始化设置服务并加载服务器地址
@@ -52,7 +77,9 @@ void main() async {
         Provider.value(value: signalingService),
         Provider.value(value: settingsService),
       ],
-      child: const MyApp(),
+      child: GlobalErrorHandlerWidget(
+        child: const MyApp(),
+      ),
     ),
   );
 }

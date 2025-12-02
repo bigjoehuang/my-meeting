@@ -256,6 +256,7 @@ class ApiService {
           hostUserId: 0, // 响应中没有提供
           maxParticipants: 100,
           createdAt: DateTime.now(),
+          isActive: data['is_active'] as bool? ?? true,
         );
       }
       throw Exception(response.data['message'] ?? '加入会议失败');

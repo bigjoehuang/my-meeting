@@ -9,6 +9,7 @@ class Meeting {
   final DateTime? startTime;
   final DateTime? endTime;
   final DateTime createdAt;
+  final bool isActive; // 会议是否活跃
 
   Meeting({
     required this.id,
@@ -20,6 +21,7 @@ class Meeting {
     this.startTime,
     this.endTime,
     required this.createdAt,
+    this.isActive = true, // 默认为活跃
   });
 
   factory Meeting.fromJson(Map<String, dynamic> json) {
@@ -39,6 +41,7 @@ class Meeting {
       createdAt: json['created_at'] != null && json['created_at'] is String
           ? DateTime.parse(json['created_at'] as String)
           : DateTime.now(), // 如果没有创建时间，使用当前时间
+      isActive: json['is_active'] as bool? ?? true, // 默认为活跃
     );
   }
 
@@ -53,6 +56,7 @@ class Meeting {
       'start_time': startTime?.toIso8601String(),
       'end_time': endTime?.toIso8601String(),
       'created_at': createdAt.toIso8601String(),
+      'is_active': isActive,
     };
   }
 }

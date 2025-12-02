@@ -1,3 +1,10 @@
+/// 消息发送状态
+enum MessageSendStatus {
+  sending,    // 发送中
+  sent,        // 已发送
+  failed,      // 发送失败
+}
+
 /// 聊天消息模型
 class ChatMessage {
   final int id;
@@ -6,6 +13,7 @@ class ChatMessage {
   final String messageType;
   final String content;
   final DateTime sentAt;
+  MessageSendStatus? sendStatus; // 发送状态（仅用于本地消息）
 
   ChatMessage({
     required this.id,
@@ -14,7 +22,21 @@ class ChatMessage {
     required this.messageType,
     required this.content,
     required this.sentAt,
+    this.sendStatus,
   });
+  
+  /// 复制并更新发送状态
+  ChatMessage copyWith({MessageSendStatus? sendStatus}) {
+    return ChatMessage(
+      id: id,
+      meetingId: meetingId,
+      senderUserId: senderUserId,
+      messageType: messageType,
+      content: content,
+      sentAt: sentAt,
+      sendStatus: sendStatus ?? this.sendStatus,
+    );
+  }
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     return ChatMessage(

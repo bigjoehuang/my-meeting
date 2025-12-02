@@ -302,6 +302,19 @@ class MeetingProvider with ChangeNotifier {
     }
 
     try {
+      // 同时检查会议状态
+      final meeting = await _apiService.getMeeting(_currentMeeting!.id);
+      
+      // 如果会议已结束，自动退出
+      if (!meeting.isActive) {
+        debugPrint('会议已结束，自动退出');
+        await leaveMeeting();
+        return;
+      }
+      
+      // 更新会议信息（包括状态）
+      _currentMeeting = meeting;
+      
       final newParticipants = await _apiService.getParticipants(_currentMeeting!.id);
       // 合并现有参与者的麦克风状态（如果存在）
       final updatedParticipants = newParticipants.map((newP) {
@@ -325,8 +338,8 @@ class MeetingProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      print('获取参与者列表失败: $e');
-      print('会议ID: ${_currentMeeting!.id}');
+      debugPrint('获取参与者列表失败: $e');
+      debugPrint('会议ID: ${_currentMeeting!.id}');
       // 不显示错误，静默失败
     }
   }
@@ -341,6 +354,65 @@ class MeetingProvider with ChangeNotifier {
         isMuted: isMuted,
         isMutedByHost: isMutedByHost,
       );
+      notifyListeners();
+    }
+  }
+
+  /// 通过 WebSocket 消息添加参与者（实时更新）
+  void addParticipantFromWebSocket({
+    required int userId,
+    required String username,
+    required String nickname,
+  }) {
+    // 检查是否已存在
+    if (_participants.any((p) => p.userId == userId)) {
+      // 如果已存在，只更新用户名和昵称（保留其他状态）
+      final index = _participants.indexWhere((p) => p.userId == userId);
+      if (index != -1) {
+        final existing = _participants[index];
+        _participants[index] = Participant(
+          userId: userId,
+          username: username,
+          nickname: nickname,
+          role: existing.role,
+          joinedAt: existing.joinedAt,
+          isMuted: existing.isMuted,
+          isMutedByHost: existing.isMutedByHost,
+        );
+        notifyListeners();
+      }
+      return;
+    }
+
+    // 判断是否是主持人
+    final isHost = _currentMeeting?.hostUserId == userId;
+    
+    // 添加新参与者（使用当前时间作为加入时间，后续API调用会更新）
+    _participants.add(Participant(
+      userId: userId,
+      username: username,
+      nickname: nickname,
+      role: isHost ? 'host' : 'participant',
+      joinedAt: DateTime.now(), // 临时时间，后续API调用会更新
+      isMuted: false,
+      isMutedByHost: false,
+    ));
+    
+    notifyListeners();
+    
+    // 异步获取完整信息（包括准确的加入时间、角色等）
+    if (_currentMeeting != null) {
+      loadParticipants().catchError((e) {
+        debugPrint('实时添加参与者后获取完整信息失败: $e');
+      });
+    }
+  }
+
+  /// 通过 WebSocket 消息移除参与者（实时更新）
+  void removeParticipantFromWebSocket(int userId) {
+    final index = _participants.indexWhere((p) => p.userId == userId);
+    if (index != -1) {
+      _participants.removeAt(index);
       notifyListeners();
     }
   }
@@ -373,9 +445,9 @@ class MeetingProvider with ChangeNotifier {
   }
 
   void _refreshParticipantsIfNeeded() {
-    // 每30秒刷新一次参与者列表（仅在需要时），确保实时性
-    // 减少到30秒，因为 WebSocket 断开时也会刷新，所以定期刷新可以稍微频繁一些
-    Future.delayed(const Duration(seconds: 30), () {
+    // 每15秒刷新一次参与者列表（仅在需要时），作为兜底机制
+    // 主要依赖 WebSocket 实时更新，定期刷新确保数据同步
+    Future.delayed(const Duration(seconds: 15), () {
       if (_isInMeeting && _currentMeeting != null && _shouldRefreshParticipants) {
         loadParticipants();
         _refreshParticipantsIfNeeded(); // 继续检查
@@ -386,6 +458,23 @@ class MeetingProvider with ChangeNotifier {
   /// 停止刷新参与者列表
   void stopParticipantsRefresh() {
     _shouldRefreshParticipants = false;
+  }
+
+  /// 检查会议状态（用于重连后检查）
+  Future<bool> checkMeetingStatus() async {
+    if (_currentMeeting == null) {
+      return false;
+    }
+
+    try {
+      final meeting = await _apiService.getMeeting(_currentMeeting!.id);
+      _currentMeeting = meeting;
+      return meeting.isActive;
+    } catch (e) {
+      debugPrint('检查会议状态失败: $e');
+      // 如果检查失败，假设会议仍然活跃（避免误退出）
+      return true;
+    }
   }
 }
 

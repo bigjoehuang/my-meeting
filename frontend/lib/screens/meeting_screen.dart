@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/meeting.dart';
 import '../providers/meeting_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/signaling_service.dart';
+import '../services/network_service.dart';
 import '../models/message.dart';
 
 /// 等待界面（独立的 Widget，避免频繁重建）
@@ -34,7 +36,7 @@ class _WaitingView extends StatelessWidget {
 /// AppBar（独立的 Widget，避免频繁重建）
 class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String meetingTitle;
-  final String? durationText;
+  final String? startTimeText; // 改为显示开始时间
   final bool showParticipants;
   final bool showChat;
   final int unreadMessageCount;
@@ -44,7 +46,7 @@ class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   const _MeetingAppBar({
     required this.meetingTitle,
-    this.durationText,
+    this.startTimeText,
     required this.showParticipants,
     required this.showChat,
     required this.unreadMessageCount,
@@ -61,9 +63,9 @@ class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(meetingTitle),
-          if (durationText != null)
+          if (startTimeText != null)
             Text(
-              durationText!,
+              startTimeText!,
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.normal,
@@ -151,57 +153,86 @@ class _MeetingScreenState extends State<MeetingScreen> {
   StreamSubscription<List<MediaStream>>? _remoteStreamsSubscription;
   StreamSubscription<SignalingMessage>? _messageSubscription;
   StreamSubscription<bool>? _connectionSubscription;
-  Timer? _durationTimer; // 会议时长定时器
-  DateTime? _meetingStartTime; // 会议开始时间
-  String _durationText = '00:00:00'; // 会议时长文本
+  StreamSubscription<bool>? _networkSubscription;
+  String _startTimeText = ''; // 会议开始时间文本
+  NetworkService? _networkService; // 网络状态服务
+  bool _isNetworkConnected = true; // 网络连接状态
 
   @override
   void initState() {
     super.initState();
     _initRenderers();
     _setupListeners();
+    _setupNetworkListener();
     _loadMessages();
     _loadParticipants();
     
     // 监听滚动位置变化
     _messageScrollController.addListener(_checkScrollPosition);
     
-    // 初始化会议开始时间并启动时长定时器
-    _meetingStartTime = widget.meeting.startTime ?? DateTime.now();
-    _startDurationTimer();
+    // 初始化会议开始时间显示
+    _updateStartTimeText();
   }
   
-  /// 启动会议时长定时器
-  void _startDurationTimer() {
-    _updateDuration();
-    _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+  /// 设置网络状态监听
+  void _setupNetworkListener() {
+    _networkService = NetworkService();
+    _isNetworkConnected = _networkService!.isConnected;
+    _networkSubscription = _networkService!.connectionStream.listen((isConnected) {
       if (mounted) {
-        _updateDuration();
+        setState(() {
+          _isNetworkConnected = isConnected;
+        });
+        
+        if (!isConnected) {
+          // 网络断开时显示提示
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('网络连接已断开，正在尝试重连...'),
+              duration: Duration(seconds: 3),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        } else {
+          // 网络恢复时显示提示
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('网络连接已恢复'),
+              duration: Duration(seconds: 2),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
       }
     });
   }
   
-  /// 更新会议时长显示
-  void _updateDuration() {
-    if (_meetingStartTime == null) return;
-    
-    final now = DateTime.now();
-    final duration = now.difference(_meetingStartTime!);
-    
-    final hours = duration.inHours;
-    final minutes = duration.inMinutes.remainder(60);
-    final seconds = duration.inSeconds.remainder(60);
-    
+  /// 更新会议开始时间显示
+  void _updateStartTimeText() {
+    final startTime = widget.meeting.startTime ?? widget.meeting.createdAt;
     setState(() {
-      _durationText = '${hours.toString().padLeft(2, '0')}:'
-          '${minutes.toString().padLeft(2, '0')}:'
-          '${seconds.toString().padLeft(2, '0')}';
+      _startTimeText = _formatStartTime(startTime);
     });
+  }
+  
+  /// 格式化会议开始时间
+  String _formatStartTime(DateTime startTime) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final startDate = DateTime(startTime.year, startTime.month, startTime.day);
+    
+    if (startDate == today) {
+      // 今天：显示时间
+      return '开始时间: ${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
+    } else {
+      // 其他日期：显示日期和时间
+      return '开始时间: ${startTime.year}-${startTime.month.toString().padLeft(2, '0')}-${startTime.day.toString().padLeft(2, '0')} ${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
+    }
   }
 
   Future<void> _loadParticipants() async {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-    // 立即拉取最新的在线用户列表（一入会就拉取）
+    // 立即拉取最新的在线用户列表（一入会就拉取，包括麦克风状态）
     await meetingProvider.loadParticipants();
     // 自动开始定期刷新参与者列表（因为主界面显示参与者）
     meetingProvider.startParticipantsRefresh(shouldRefresh: true);
@@ -210,6 +241,42 @@ class _MeetingScreenState extends State<MeetingScreen> {
   Future<void> _initRenderers() async {
     // 不需要视频渲染器，因为不显示视频
     // await _localRenderer.initialize();
+  }
+  
+  /// 恢复音频连接（重连后调用）
+  Future<void> _restoreAudioConnection(MeetingProvider meetingProvider) async {
+    try {
+      final webrtcService = meetingProvider.webrtcService;
+      
+      // 等待一下确保WebSocket连接稳定
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      // 尝试重新初始化WebRTC连接（强制重新初始化）
+      // 这会重新获取音频流并创建新的PeerConnection
+      await webrtcService.initialize(forceReinitialize: true);
+      
+      // 等待媒体流获取完成
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      // 重新创建并发送offer以恢复连接
+      await webrtcService.createOffer();
+      
+      debugPrint('✅ 音频连接已恢复');
+      
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('音频连接已恢复'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('⚠️ 恢复音频连接时出错: $e');
+      // 静默失败，不影响会议继续
+      // 用户仍然可以继续使用会议的其他功能（聊天等）
+    }
   }
 
   void _setupListeners() {
@@ -298,11 +365,41 @@ class _MeetingScreenState extends State<MeetingScreen> {
             debugPrint('连接断开后刷新参与者列表失败: $e');
           });
         } else {
-          // 连接建立时，也刷新一次确保准确性
+          // 连接建立时（重连后），全量刷新参与者列表和会议状态
           Future.delayed(const Duration(milliseconds: 500), () {
             if (mounted) {
-              meetingProvider.loadParticipants().catchError((e) {
-                debugPrint('连接建立后刷新参与者列表失败: $e');
+              // 检查会议状态，如果已结束则自动退出
+              meetingProvider.checkMeetingStatus().then((isActive) {
+                if (!isActive && mounted) {
+                  // 会议已结束，显示提示并退出
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('会议已结束，正在退出...'),
+                      duration: Duration(seconds: 2),
+                      backgroundColor: Colors.orange,
+                    ),
+                  );
+                  Future.delayed(const Duration(seconds: 1), () async {
+                    if (mounted) {
+                      await meetingProvider.leaveMeeting();
+                      if (mounted && context.mounted) {
+                        Navigator.of(context).popUntil((route) => route.isFirst);
+                      }
+                    }
+                  });
+                } else {
+                  // 会议仍然活跃，刷新参与者列表和状态
+                  meetingProvider.loadParticipants().catchError((e) {
+                    debugPrint('连接建立后刷新参与者列表失败: $e');
+                  });
+                  
+                  // 重连后恢复音频连接
+                  _restoreAudioConnection(meetingProvider).catchError((e) {
+                    debugPrint('恢复音频连接失败: $e');
+                  });
+                }
+              }).catchError((e) {
+                debugPrint('检查会议状态失败: $e');
               });
             }
           });
@@ -362,13 +459,37 @@ class _MeetingScreenState extends State<MeetingScreen> {
       } else if (message.type == SignalingMessageType.join || message.type == SignalingMessageType.leave) {
         // 处理系统消息（加入/离开）- 立即处理，无延迟
         if (mounted) {
+          final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
           String content;
+          
           if (message.type == SignalingMessageType.join) {
-            final username = message.data['nickname'] ?? message.data['username'] ?? '用户';
-            content = '$username 加入了会议';
+            final userIdStr = message.data['user_id'] as String?;
+            final username = message.data['username'] as String? ?? '';
+            final nickname = message.data['nickname'] as String? ?? username;
+            final userId = int.tryParse(userIdStr ?? '') ?? 0;
+            
+            content = '$nickname 加入了会议';
+            
+            // 实时添加参与者到列表（不等待API调用）
+            if (userId > 0) {
+              meetingProvider.addParticipantFromWebSocket(
+                userId: userId,
+                username: username,
+                nickname: nickname,
+              );
+            }
           } else {
-            final username = message.data['nickname'] ?? message.data['username'] ?? '用户';
-            content = '$username 离开了会议';
+            final userIdStr = message.data['user_id'] as String?;
+            final username = message.data['username'] as String? ?? '';
+            final nickname = message.data['nickname'] as String? ?? username;
+            final userId = int.tryParse(userIdStr ?? '') ?? 0;
+            
+            content = '$nickname 离开了会议';
+            
+            // 实时从列表中移除参与者（不等待API调用）
+            if (userId > 0) {
+              meetingProvider.removeParticipantFromWebSocket(userId);
+            }
           }
           
           setState(() {
@@ -384,13 +505,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
           // 系统消息总是滚动到底部
           _isScrolledToBottom = true;
           _scrollToBottom();
-          
-          // 立即刷新参与者列表，确保准确实时
-          final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-          meetingProvider.loadParticipants().catchError((e) {
-            // 静默处理错误，不影响UI
-            debugPrint('刷新参与者列表失败: $e');
-          });
         }
       } else if (message.type == SignalingMessageType.mute) {
         // 处理麦克风状态变化
@@ -475,40 +589,88 @@ class _MeetingScreenState extends State<MeetingScreen> {
     // _loadMessagesPeriodically(meetingProvider);
   }
 
-  Future<void> _loadMessages() async {
+  bool _isLoadingMessages = false;
+  bool _hasMoreMessages = true;
+  int? _oldestMessageId; // 用于分页加载
+
+  Future<void> _loadMessages({bool loadMore = false}) async {
+    // 如果正在加载，避免重复请求
+    if (_isLoadingMessages) {
+      return;
+    }
+
     // 加载历史消息（包括系统消息）
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    _isLoadingMessages = true;
+    
     try {
-      final messages = await meetingProvider.apiService.getMessages(widget.meeting.id);
+      // 分页加载：每次加载30条
+      const limit = 30;
+      final beforeId = loadMore ? _oldestMessageId : null;
+      
+      final messages = await meetingProvider.apiService.getMessages(
+        widget.meeting.id,
+        limit: limit,
+        beforeId: beforeId,
+      );
+      
       if (mounted) {
-        // 只在消息真正变化时才更新，避免频繁重建
-        final messageIds = messages.map((m) => m.id).toSet();
-        final currentIds = _messages.map((m) => m.id).toSet();
-        
-        // 如果消息没有变化，不更新
-        if (messageIds.length == currentIds.length && 
-            messageIds.every((id) => currentIds.contains(id))) {
-          return;
+        // 如果没有更多消息了
+        if (messages.length < limit) {
+          _hasMoreMessages = false;
         }
         
-        // 使用 postFrameCallback 延迟更新，避免频繁重建
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            setState(() {
-              _messages.clear();
-              _messages.addAll(messages);
-            });
-            // 加载历史消息后，如果之前在底部，则滚动到底部
-            _checkScrollPosition();
-            if (_isScrolledToBottom) {
+        // 更新最旧的消息ID（用于下次加载）
+        if (messages.isNotEmpty) {
+          _oldestMessageId = messages.first.id;
+        }
+        
+        if (loadMore) {
+          // 加载更多：将新消息插入到列表开头
+          setState(() {
+            _messages.insertAll(0, messages.reversed);
+          });
+        } else {
+          // 首次加载或刷新：重置状态并替换所有消息
+          _hasMoreMessages = true; // 重置，因为重新加载了
+          _oldestMessageId = null; // 重置
+          
+          final messageIds = messages.map((m) => m.id).toSet();
+          final currentIds = _messages.map((m) => m.id).toSet();
+          
+          // 如果消息没有变化，不更新
+          if (messageIds.length == currentIds.length && 
+              messageIds.every((id) => currentIds.contains(id))) {
+            _isLoadingMessages = false;
+            return;
+          }
+          
+          // 使用 postFrameCallback 延迟更新，避免频繁重建
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() {
+                _messages.clear();
+                _messages.addAll(messages);
+                // 首次加载后，滚动到底部
+                _isScrolledToBottom = true;
+              });
               _scrollToBottom();
             }
-          }
-        });
+          });
+        }
       }
     } catch (e) {
-      print('加载消息失败: $e');
-      print('会议ID: ${widget.meeting.id}');
+      debugPrint('加载消息失败: $e');
+      debugPrint('会议ID: ${widget.meeting.id}');
+    } finally {
+      _isLoadingMessages = false;
+    }
+  }
+  
+  /// 加载更多历史消息（滚动到顶部时触发）
+  Future<void> _loadMoreMessages() async {
+    if (!_isLoadingMessages && _hasMoreMessages) {
+      await _loadMessages(loadMore: true);
     }
   }
   
@@ -574,6 +736,20 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
 
+    // 检查网络连接
+    if (!_isNetworkConnected) {
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('网络连接已断开，无法发送消息'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     final signalingService = meetingProvider.signalingService;
     
@@ -581,16 +757,20 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final currentUserId = authProvider.currentUser?.id ?? 0;
 
-    // 立即将自己的消息添加到消息列表（显示在右侧，绿色）
+    // 创建临时消息ID
+    final tempId = DateTime.now().millisecondsSinceEpoch;
+    
+    // 立即将自己的消息添加到消息列表（显示在右侧，绿色），状态为发送中
     if (mounted) {
       setState(() {
         _messages.add(ChatMessage(
-          id: DateTime.now().millisecondsSinceEpoch,
+          id: tempId,
           meetingId: widget.meeting.id,
           senderUserId: currentUserId,
           messageType: 'text',
           content: text,
           sentAt: DateTime.now(),
+          sendStatus: MessageSendStatus.sending,
         ));
       });
       // 自己发送的消息总是滚动到底部
@@ -598,9 +778,115 @@ class _MeetingScreenState extends State<MeetingScreen> {
       _scrollToBottom();
     }
 
-    // 发送消息到服务器
-    signalingService.sendChatMessage(text);
+    // 发送消息到服务器（通过WebSocket）
+    try {
+      signalingService.sendChatMessage(text);
+      
+      // 通过API发送消息以保存到数据库
+      try {
+        await meetingProvider.apiService.sendMessage(
+          widget.meeting.id,
+          SendMessageRequest(messageType: 'text', content: text),
+        );
+        
+        // 发送成功，更新状态为已发送
+        if (mounted) {
+          setState(() {
+            final index = _messages.indexWhere((m) => m.id == tempId);
+            if (index != -1) {
+              _messages[index] = _messages[index].copyWith(
+                sendStatus: MessageSendStatus.sent,
+              );
+            }
+          });
+        }
+      } catch (e) {
+        // API发送失败，但WebSocket可能已发送，标记为已发送
+        // 如果WebSocket也失败，会在下面catch中处理
+        debugPrint('API发送消息失败，但WebSocket可能已发送: $e');
+        if (mounted) {
+          setState(() {
+            final index = _messages.indexWhere((m) => m.id == tempId);
+            if (index != -1) {
+              _messages[index] = _messages[index].copyWith(
+                sendStatus: MessageSendStatus.sent,
+              );
+            }
+          });
+        }
+      }
+    } catch (e) {
+      // 发送失败，更新状态为失败
+      debugPrint('发送消息失败: $e');
+      if (mounted) {
+        setState(() {
+          final index = _messages.indexWhere((m) => m.id == tempId);
+          if (index != -1) {
+            _messages[index] = _messages[index].copyWith(
+              sendStatus: MessageSendStatus.failed,
+            );
+          }
+        });
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('消息发送失败'),
+            duration: const Duration(seconds: 2),
+            backgroundColor: Colors.red,
+            action: SnackBarAction(
+              label: '重试',
+              textColor: Colors.white,
+              onPressed: () => _retrySendMessage(tempId),
+            ),
+          ),
+        );
+      }
+    }
+    
     _messageController.clear();
+  }
+  
+  /// 重试发送消息
+  Future<void> _retrySendMessage(int messageId) async {
+    final index = _messages.indexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    
+    final message = _messages[index];
+    
+    // 更新状态为发送中
+    setState(() {
+      _messages[index] = message.copyWith(sendStatus: MessageSendStatus.sending);
+    });
+    
+    // 重新发送
+    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    final signalingService = meetingProvider.signalingService;
+    
+    try {
+      signalingService.sendChatMessage(message.content);
+      
+      try {
+        await meetingProvider.apiService.sendMessage(
+          widget.meeting.id,
+          SendMessageRequest(messageType: message.messageType, content: message.content),
+        );
+        
+        // 发送成功
+        setState(() {
+          _messages[index] = message.copyWith(sendStatus: MessageSendStatus.sent);
+        });
+      } catch (e) {
+        debugPrint('重试发送消息失败: $e');
+        setState(() {
+          _messages[index] = message.copyWith(sendStatus: MessageSendStatus.failed);
+        });
+      }
+    } catch (e) {
+      debugPrint('重试发送消息失败: $e');
+      setState(() {
+        _messages[index] = message.copyWith(sendStatus: MessageSendStatus.failed);
+      });
+    }
   }
 
   /// 结束会议（仅主持人）
@@ -748,12 +1034,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
     final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
     meetingProvider.stopParticipantsRefresh();
     
-    // 取消所有订阅和定时器
-    _durationTimer?.cancel();
+    // 取消所有订阅
     _localStreamSubscription?.cancel();
     _remoteStreamsSubscription?.cancel();
     _messageSubscription?.cancel();
     _connectionSubscription?.cancel();
+    _networkSubscription?.cancel();
+    _networkService?.dispose();
     
     // 注意：dispose 时不离开会议，只清理 UI 资源
     // 只有主动点击"离开会议"按钮时才真正离开
@@ -789,10 +1076,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
           Navigator.of(context).pop();
         }
       },
-      child: Scaffold(
+      child: Stack(
+        children: [
+          // 主内容
+          Scaffold(
         appBar: _MeetingAppBar(
         meetingTitle: widget.meeting.title,
-        durationText: _durationText,
+        startTimeText: _startTimeText,
         showParticipants: _showParticipants,
         showChat: _showChat,
         unreadMessageCount: _unreadMessageCount,
@@ -861,6 +1151,32 @@ class _MeetingScreenState extends State<MeetingScreen> {
         bottomNavigationBar: RepaintBoundary(
           child: _buildControlBar(meetingProvider),
         ),
+          ),
+          // 网络状态指示器
+          if (!_isNetworkConnected)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                  color: Colors.orange,
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.wifi_off, color: Colors.white, size: 16),
+                      SizedBox(width: 8),
+                      Text(
+                        '网络连接已断开',
+                        style: TextStyle(color: Colors.white, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -957,9 +1273,30 @@ class _MeetingScreenState extends State<MeetingScreen> {
               controller: _messageScrollController,
               padding: const EdgeInsets.all(8),
               reverse: false, // 正常顺序（从顶部开始）
-              itemCount: _messages.length,
+              itemCount: _messages.length + (_hasMoreMessages ? 1 : 0), // 如果有更多消息，显示加载指示器
               itemBuilder: (context, index) {
-                final message = _messages[index];
+                // 如果是第一条且还有更多消息，显示加载更多按钮
+                if (index == 0 && _hasMoreMessages) {
+                  return Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: Center(
+                      child: _isLoadingMessages
+                          ? const CircularProgressIndicator()
+                          : TextButton(
+                              onPressed: _loadMoreMessages,
+                              child: const Text('加载更多历史消息'),
+                            ),
+                    ),
+                  );
+                }
+                
+                // 调整索引（如果显示了加载更多按钮）
+                final messageIndex = _hasMoreMessages ? index - 1 : index;
+                if (messageIndex < 0 || messageIndex >= _messages.length) {
+                  return const SizedBox.shrink();
+                }
+                
+                final message = _messages[messageIndex];
                 final isSystemMessage = message.messageType == 'system';
                 
                 if (isSystemMessage) {
@@ -1020,12 +1357,22 @@ class _MeetingScreenState extends State<MeetingScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                Text(
-                                  _formatTime(message.sentAt),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.white.withValues(alpha: 0.7),
-                                  ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _formatTime(message.sentAt),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.white.withValues(alpha: 0.7),
+                                      ),
+                                    ),
+                                    // 显示发送状态
+                                    if (message.sendStatus != null) ...[
+                                      const SizedBox(width: 4),
+                                      _buildSendStatusIcon(message.sendStatus!),
+                                    ],
+                                  ],
                                 ),
                               ],
                             ),
@@ -1198,6 +1545,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 },
                 color: provider.isMuted ? Colors.red : Colors.blue,
               ),
+              // 视频相关按钮已隐藏（第一阶段不提供视频功能）
+              // 保留代码以便后续扩展
+              /*
               IconButton(
                 icon: Icon(
                   provider.isVideoOn 
@@ -1237,6 +1587,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   }
                 },
               ),
+              */
               const Spacer(),
               // 主持人显示"结束会议"按钮，其他用户显示"离开会议"按钮
               if (isHost)
@@ -1268,6 +1619,33 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   String _formatTime(DateTime time) {
     return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  }
+  
+  /// 构建发送状态图标
+  Widget _buildSendStatusIcon(MessageSendStatus status) {
+    switch (status) {
+      case MessageSendStatus.sending:
+        return const SizedBox(
+          width: 12,
+          height: 12,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
+          ),
+        );
+      case MessageSendStatus.sent:
+        return const Icon(
+          Icons.check,
+          size: 12,
+          color: Colors.white70,
+        );
+      case MessageSendStatus.failed:
+        return const Icon(
+          Icons.error_outline,
+          size: 12,
+          color: Colors.red,
+        );
+    }
   }
 
   /// 显示会议详情对话框
@@ -1351,6 +1729,12 @@ class _MeetingScreenState extends State<MeetingScreen> {
           ),
         ),
         actions: [
+          if (invitation != null)
+            TextButton.icon(
+              icon: const Icon(Icons.share),
+              label: const Text('分享'),
+              onPressed: () => _shareInvitation(invitation.inviteCode),
+            ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('关闭'),
@@ -1427,6 +1811,38 @@ class _MeetingScreenState extends State<MeetingScreen> {
     return '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')} '
         '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
+  
+  /// 判断参与者是否在线（通过WebSocket连接状态）
+  bool _isParticipantOnline(int userId, MeetingProvider meetingProvider) {
+    // 如果WebSocket已连接，且参与者列表中有该用户，则认为在线
+    // 注意：这是一个简化的实现，实际应该通过后端的心跳机制来判断
+    final signalingService = meetingProvider.signalingService;
+    return signalingService.isConnected;
+  }
+  
+  /// 分享邀请码
+  Future<void> _shareInvitation(String inviteCode) async {
+    try {
+      final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+      final meeting = meetingProvider.currentMeeting;
+      final meetingTitle = meeting?.title ?? '会议';
+      
+      final shareText = '邀请您加入会议：$meetingTitle\n\n邀请码：$inviteCode\n\n请在应用中输入邀请码加入会议。';
+      
+      await Share.share(shareText, subject: '会议邀请');
+    } catch (e) {
+      debugPrint('分享失败: $e');
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('分享失败，请稍后重试'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
 
   /// 构建参与者列表区域
   Widget _buildParticipantsArea(MeetingProvider meetingProvider) {
@@ -1470,16 +1886,36 @@ class _MeetingScreenState extends State<MeetingScreen> {
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: Colors.blue,
-                            child: Text(
-                              participant.nickname.isNotEmpty
-                                  ? participant.nickname[0].toUpperCase()
-                                  : participant.username.isNotEmpty
-                                      ? participant.username[0].toUpperCase()
-                                      : '?',
-                              style: const TextStyle(color: Colors.white),
-                            ),
+                          leading: Stack(
+                            children: [
+                              CircleAvatar(
+                                backgroundColor: Colors.blue,
+                                child: Text(
+                                  participant.nickname.isNotEmpty
+                                      ? participant.nickname[0].toUpperCase()
+                                      : participant.username.isNotEmpty
+                                          ? participant.username[0].toUpperCase()
+                                          : '?',
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                              ),
+                              // 在线状态指示器
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: Container(
+                                  width: 12,
+                                  height: 12,
+                                  decoration: BoxDecoration(
+                                    color: _isParticipantOnline(participant.userId, meetingProvider)
+                                        ? Colors.green
+                                        : Colors.grey,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 2),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           title: Row(
                             children: [

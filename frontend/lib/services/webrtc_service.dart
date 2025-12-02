@@ -44,7 +44,29 @@ class WebRTCService {
   }
 
   /// 初始化 WebRTC 连接
-  Future<void> initialize() async {
+  Future<void> initialize({bool forceReinitialize = false}) async {
+    // 如果已有连接且不需要强制重新初始化，则跳过
+    if (_peerConnection != null && !forceReinitialize) {
+      debugPrint('WebRTC连接已存在，跳过初始化');
+      return;
+    }
+    
+    // 如果强制重新初始化，先清理旧连接和流
+    if (forceReinitialize) {
+      if (_peerConnection != null) {
+        await _peerConnection!.close();
+        _peerConnection = null;
+      }
+      if (_localStream != null) {
+        await _localStream!.dispose();
+        _localStream = null;
+      }
+      for (var stream in _remoteStreams) {
+        await stream.dispose();
+      }
+      _remoteStreams.clear();
+    }
+    
     // 创建 PeerConnection 配置
     final configuration = {
       'iceServers': [
