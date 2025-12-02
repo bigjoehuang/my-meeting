@@ -78,7 +78,6 @@ func (s *meetingService) CreateMeeting(title, description string, hostUserID int
 	}
 
 	meeting := &model.Meeting{
-		MeetingID:       uuid.New(),
 		Title:           title,
 		Description:     description,
 		HostUserID:      hostUserID,
@@ -86,6 +85,8 @@ func (s *meetingService) CreateMeeting(title, description string, hostUserID int
 		StartTime:       startTime,
 		IsActive:        true,
 	}
+	// 设置MeetingID为UUID字符串
+	meeting.SetMeetingIDUUID(uuid.New())
 
 	// 检查用户是否已在其他会议中
 	existingParticipant, err := s.meetingRepo.GetActiveParticipantByUserID(hostUserID)
@@ -472,7 +473,7 @@ func (s *meetingService) GetMeetingParticipantsWithUsersAndMuteStatus(meetingID 
 		return nil, err
 	}
 
-	meetingUUID := meeting.MeetingID.String()
+	meetingUUID := meeting.MeetingID // MeetingID已经是string类型
 	result := make([]*ParticipantInfo, 0, len(participantsWithUsers))
 	
 	for _, p := range participantsWithUsers {

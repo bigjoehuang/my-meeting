@@ -286,7 +286,7 @@ func (s *recordingService) StartRecording(meetingID int64, userID int64) error {
 	}
 
 	// Check if already recording
-	meetingUUID := meeting.MeetingID.String()
+	meetingUUID := meeting.MeetingID
 	if s.recordingMgr.IsRecording(meetingUUID) {
 		return fmt.Errorf("recording is already in progress")
 	}
@@ -323,7 +323,7 @@ func (s *recordingService) StopRecording(meetingID int64, userID int64) (*model.
 	}
 
 	// Stop recording
-	meetingUUID := meeting.MeetingID.String()
+	meetingUUID := meeting.MeetingID
 	recorder, err := s.recordingMgr.StopRecording(meetingUUID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to stop recording: %w", err)
@@ -366,6 +366,6 @@ func (s *recordingService) GetRecordingStatus(meetingID int64) (bool, error) {
 		return false, ErrMeetingNotFound
 	}
 
-	meetingUUID := meeting.MeetingID.String()
+	meetingUUID := meeting.MeetingID
 	return s.recordingMgr.IsRecording(meetingUUID), nil
 }

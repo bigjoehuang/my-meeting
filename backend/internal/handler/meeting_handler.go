@@ -65,7 +65,7 @@ func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 
 	middleware.SuccessResponse(c, http.StatusCreated, "Meeting created successfully", gin.H{
 		"id":           meeting.ID,
-		"meeting_id":   meeting.MeetingID.String(),
+		"meeting_id":   meeting.MeetingID,
 		"title":        meeting.Title,
 		"host_user_id": meeting.HostUserID,
 	})
@@ -86,7 +86,7 @@ func (h *MeetingHandler) GetMeeting(c *gin.Context) {
 
 	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
 		"id":               meeting.ID,
-		"meeting_id":       meeting.MeetingID.String(),
+		"meeting_id":       meeting.MeetingID,
 		"title":            meeting.Title,
 		"description":      meeting.Description,
 		"host_user_id":     meeting.HostUserID,
@@ -179,7 +179,7 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 
 		// Broadcast system message via WebSocket
 		if h.signalingHub != nil {
-			h.signalingHub.BroadcastSystemMessage(meeting.MeetingID.String(), "join", map[string]interface{}{
+			h.signalingHub.BroadcastSystemMessage(meeting.MeetingID, "join", map[string]interface{}{
 				"user_id":  strconv.FormatInt(userID, 10),
 				"username": user.Username,
 				"nickname": username,
@@ -196,7 +196,7 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	middleware.SuccessResponse(c, http.StatusOK, "Joined meeting successfully", gin.H{
 		"participant_id": participant.ID,
 		"meeting_id":     participant.MeetingID,
-		"meeting_uuid":   meeting.MeetingID.String(),
+		"meeting_uuid":   meeting.MeetingID,
 		"meeting_title":  meeting.Title,
 		"join_time":      participant.JoinTime,
 	})
@@ -234,7 +234,7 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 
 		// Broadcast system message via WebSocket
 		if h.signalingHub != nil {
-			h.signalingHub.BroadcastSystemMessage(meeting.MeetingID.String(), "leave", map[string]interface{}{
+			h.signalingHub.BroadcastSystemMessage(meeting.MeetingID, "leave", map[string]interface{}{
 				"user_id":  strconv.FormatInt(userID, 10),
 				"username": user.Username,
 				"nickname": username,
@@ -268,7 +268,7 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 		return
 	}
 
-	meetingUUID := meeting.MeetingID.String()
+	meetingUUID := meeting.MeetingID
 
 	// Get participants with mute status from signaling hub
 	participants, err := h.meetingService.GetMeetingParticipantsWithUsersAndMuteStatus(
@@ -311,7 +311,7 @@ func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
 
 	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
 		"id":           meeting.ID,
-		"meeting_id":   meeting.MeetingID.String(),
+		"meeting_id":   meeting.MeetingID,
 		"title":        meeting.Title,
 		"description":  meeting.Description,
 		"host_user_id": meeting.HostUserID,
@@ -357,7 +357,7 @@ func (h *MeetingHandler) EndMeeting(c *gin.Context) {
 
 	// Broadcast system message via WebSocket
 	if h.signalingHub != nil {
-		h.signalingHub.BroadcastSystemMessage(meeting.MeetingID.String(), "meeting_ended", map[string]interface{}{
+		h.signalingHub.BroadcastSystemMessage(meeting.MeetingID, "meeting_ended", map[string]interface{}{
 			"message": "会议已结束",
 		})
 	}
@@ -409,7 +409,7 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 	}
 
 	// Set mute status via signaling hub
-	success := h.signalingHub.SetClientMuteStatus(meeting.MeetingID.String(), req.UserID, req.IsMuted, hostUserID)
+	success := h.signalingHub.SetClientMuteStatus(meeting.MeetingID, req.UserID, req.IsMuted, hostUserID)
 	if !success {
 		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound, "Participant not found in meeting")
 		return
@@ -462,7 +462,7 @@ func (h *MeetingHandler) RemoveParticipant(c *gin.Context) {
 	}
 
 	// Remove participant via signaling hub (sends kick message)
-	success := h.signalingHub.RemoveParticipant(meeting.MeetingID.String(), req.UserID, hostUserID)
+	success := h.signalingHub.RemoveParticipant(meeting.MeetingID, req.UserID, hostUserID)
 	if !success {
 		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound, "Participant not found in meeting")
 		return
@@ -530,7 +530,7 @@ func (h *MeetingHandler) TransferHost(c *gin.Context) {
 
 	// 通过WebSocket广播转交消息
 	h.signalingHub.BroadcastSystemMessage(
-		meeting.MeetingID.String(),
+		meeting.MeetingID,
 		"host_transferred",
 		map[string]interface{}{
 			"old_host_user_id": currentHostUserID,

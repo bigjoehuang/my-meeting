@@ -7,13 +7,12 @@ server:
   mode: release # 生产环境必须使用release模式
 
 database:
-  type: ${MEETING_DATABASE_TYPE:-postgres} # 数据库类型: postgres 或 mysql
+  type: ${MEETING_DATABASE_TYPE:-mysql} # 数据库类型: 仅支持 mysql
   host: ${MEETING_DATABASE_HOST} # 必须通过环境变量设置
-  port: ${MEETING_DATABASE_PORT:-5432} # PostgreSQL默认5432，MySQL默认3306
+  port: ${MEETING_DATABASE_PORT:-3306}
   user: ${MEETING_DATABASE_USER} # 必须通过环境变量设置
   password: ${MEETING_DATABASE_PASSWORD} # 必须通过环境变量设置
-  dbname: ${MEETING_DATABASE_DBNAME:-meeting_app}
-  sslmode: ${MEETING_DATABASE_SSLMODE:-require} # 仅PostgreSQL使用，生产环境建议require
+  dbname: ${MEETING_DATABASE_DBNAME:-meeting}
 
 redis:
   addr: ${MEETING_REDIS_ADDR} # 必须通过环境变量设置

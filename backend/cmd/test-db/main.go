@@ -86,13 +86,13 @@ func testMeetingRepository(db *app.Database) {
 	}
 
 	meeting := &model.Meeting{
-		MeetingID:       uuid.New(),
 		Title:           "Test Meeting",
 		Description:     "This is a test meeting",
 		HostUserID:      user.ID,
 		MaxParticipants: 100,
 		IsActive:        true,
 	}
+	meeting.SetMeetingIDUUID(uuid.New())
 
 	err = db.MeetingRepository.CreateMeeting(meeting)
 	if err != nil {

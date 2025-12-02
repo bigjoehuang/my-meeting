@@ -28,13 +28,12 @@ type ServerConfig struct {
 
 // DatabaseConfig holds database configuration
 type DatabaseConfig struct {
-	Type     string `mapstructure:"type"`     // "postgres" or "mysql"
+	Type     string `mapstructure:"type"` // "mysql" (only MySQL is supported)
 	Host     string `mapstructure:"host"`
 	Port     int    `mapstructure:"port"`
 	User     string `mapstructure:"user"`
 	Password string `mapstructure:"password"`
 	DBName   string `mapstructure:"dbname"`
-	SSLMode  string `mapstructure:"sslmode"` // Only for PostgreSQL
 }
 
 // RedisConfig holds Redis configuration
@@ -222,13 +221,12 @@ func setDefaults() {
 	viper.SetDefault("server.mode", "debug")
 
 	// Database defaults
-	viper.SetDefault("database.type", "postgres") // "postgres" or "mysql"
+	viper.SetDefault("database.type", "mysql") // Only MySQL is supported
 	viper.SetDefault("database.host", "localhost")
-	viper.SetDefault("database.port", 5432) // PostgreSQL default, MySQL uses 3306
-	viper.SetDefault("database.user", "meeting_user")
-	viper.SetDefault("database.password", "meeting_pass")
-	viper.SetDefault("database.dbname", "meeting_app")
-	viper.SetDefault("database.sslmode", "disable") // Only for PostgreSQL
+	viper.SetDefault("database.port", 3306) // MySQL default port
+	viper.SetDefault("database.user", "root")
+	viper.SetDefault("database.password", "root@local")
+	viper.SetDefault("database.dbname", "meeting")
 
 	// Redis defaults
 	viper.SetDefault("redis.addr", "localhost:6379")
@@ -305,9 +303,7 @@ func overrideWithEnv(config *Config) {
 	if dbname := os.Getenv("MEETING_DATABASE_DBNAME"); dbname != "" {
 		config.Database.DBName = dbname
 	}
-	if sslmode := os.Getenv("MEETING_DATABASE_SSLMODE"); sslmode != "" {
-		config.Database.SSLMode = sslmode
-	}
+	// SSLMode已移除，仅支持MySQL
 
 	// Redis config
 	if addr := os.Getenv("MEETING_REDIS_ADDR"); addr != "" {
@@ -366,7 +362,6 @@ func getDefaultConfig() *Config {
 			User:     "meeting_user",
 			Password: "meeting_pass",
 			DBName:   "meeting_app",
-			SSLMode:  "disable",
 		},
 		Redis: RedisConfig{
 			Addr:     "localhost:6379",

@@ -6,23 +6,33 @@ import (
 
 // ChatMessage represents a chat message in a meeting
 type ChatMessage struct {
-	ID           int64     `json:"id" db:"id"`
-	MeetingID    int64     `json:"meeting_id" db:"meeting_id"`
-	SenderUserID int64     `json:"sender_user_id" db:"sender_user_id"`
-	MessageType  string    `json:"message_type" db:"message_type"`
-	Content      string    `json:"content" db:"content"`
-	SentAt       time.Time `json:"sent_at" db:"sent_at"`
-	IsDeleted    bool      `json:"is_deleted" db:"is_deleted"`
+	ID           int64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	MeetingID    int64     `gorm:"index;not null" json:"meeting_id"`
+	SenderUserID int64     `gorm:"index" json:"sender_user_id"`
+	MessageType  string    `gorm:"type:varchar(20);default:'text'" json:"message_type"`
+	Content      string    `gorm:"type:text" json:"content"`
+	SentAt       time.Time `gorm:"autoCreateTime;index" json:"sent_at"`
+	IsDeleted    bool      `gorm:"default:false" json:"is_deleted"`
+}
+
+// TableName 指定表名
+func (ChatMessage) TableName() string {
+	return "chat_messages"
 }
 
 // Recording represents a meeting recording
 type Recording struct {
-	ID          int64     `json:"id" db:"id"`
-	MeetingID   int64     `json:"meeting_id" db:"meeting_id"`
-	FileURL     string    `json:"file_url" db:"file_url"`
-	FileSize    int64     `json:"file_size" db:"file_size"`
-	Duration    int       `json:"duration" db:"duration"`
-	CreatedAt   time.Time `json:"created_at" db:"created_at"`
-	CreatedBy   int64     `json:"created_by" db:"created_by"`
-	IsAvailable bool      `json:"is_available" db:"is_available"`
+	ID          int64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	MeetingID   int64     `gorm:"index;not null" json:"meeting_id"`
+	FileURL     string    `gorm:"type:text;not null" json:"file_url"`
+	FileSize    int64     `json:"file_size"`
+	Duration    int       `json:"duration"` // 秒
+	CreatedAt   time.Time `gorm:"autoCreateTime" json:"created_at"`
+	CreatedBy   int64     `gorm:"index" json:"created_by"`
+	IsAvailable bool      `gorm:"default:true" json:"is_available"`
+}
+
+// TableName 指定表名
+func (Recording) TableName() string {
+	return "recordings"
 }

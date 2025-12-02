@@ -6,26 +6,13 @@ server:
   mode: debug # 开发环境使用debug模式
 
 database:
-  # 数据库类型: postgres 或 mysql
-  # 使用PostgreSQL: type: postgres
-  # 使用MySQL: type: mysql
-  type: mysql # 切换到MySQL，如需使用PostgreSQL请改为 postgres
-  
-  # MySQL配置
+  # 数据库类型: 仅支持 mysql
+  type: mysql
   host: localhost
-  port: 3306 # MySQL默认端口
+  port: 3306
   user: root
   password: root@local
   dbname: meeting
-  # MySQL不使用sslmode选项
-  
-  # PostgreSQL配置（当type为postgres时使用）
-  # host: localhost
-  # port: 5432
-  # user: meeting_user
-  # password: meeting_pass
-  # dbname: meeting_app_dev
-  # sslmode: disable
 
 redis:
   addr: localhost:6379
