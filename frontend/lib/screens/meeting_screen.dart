@@ -1325,7 +1325,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ],
             );
           },
-            ),
+        ),
             ),
             // 使用 RepaintBoundary 隔离 bottomNavigationBar，避免频繁重绘
             bottomNavigationBar: RepaintBoundary(
@@ -1364,7 +1364,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
       ),
     );
   }
-}
 
   // _buildVideoArea 方法已移至其他组件或不再使用
   Widget _buildVideoArea(MeetingProvider meetingProvider) {

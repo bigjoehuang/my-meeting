@@ -36,4 +36,5 @@
 - Always verify compilation before marking tasks as complete
 - Pay attention to interface implementations and method signatures
 - 代码注释需要使用中文
+- 不要在一个文件中实现太多个功能，文件行数不能超过 1000 行
 
