@@ -19,6 +19,10 @@ class WebRTCService {
   final _localStreamController = StreamController<MediaStream?>.broadcast();
   Stream<MediaStream?> get localStreamStream => _localStreamController.stream;
 
+  // ICE candidate 缓存：在远程描述设置之前收到的 candidates 会被缓存
+  final List<RTCIceCandidate> _pendingCandidates = [];
+  bool _remoteDescriptionSet = false;
+
   WebRTCService(this._signalingService) {
     _setupSignalingListeners();
   }
@@ -52,20 +56,46 @@ class WebRTCService {
     }
     
     // 如果强制重新初始化，先清理旧连接和流
-    if (forceReinitialize) {
+    if (forceReinitialize || _peerConnection != null) {
+      // 先重置状态，避免在处理过程中收到消息
+      _remoteDescriptionSet = false;
+      _pendingCandidates.clear();
+      
       if (_peerConnection != null) {
-        await _peerConnection!.close();
+        try {
+          // 先关闭连接
+          await _peerConnection!.close();
+        } catch (e) {
+          debugPrint('关闭旧 PeerConnection 时出错: $e');
+        }
         _peerConnection = null;
       }
+      
       if (_localStream != null) {
-        await _localStream!.dispose();
+        try {
+          await _localStream!.dispose();
+        } catch (e) {
+          debugPrint('释放本地流时出错: $e');
+        }
         _localStream = null;
       }
+      
       for (var stream in _remoteStreams) {
-        await stream.dispose();
+        try {
+          await stream.dispose();
+        } catch (e) {
+          debugPrint('释放远程流时出错: $e');
+        }
       }
       _remoteStreams.clear();
+      
+      // 等待一下，确保资源完全释放
+      await Future.delayed(const Duration(milliseconds: 100));
     }
+
+    // 重置远程描述状态和清空 candidate 缓存（确保状态正确）
+    _remoteDescriptionSet = false;
+    _pendingCandidates.clear();
     
     // 创建 PeerConnection 配置，优化连接质量和性能
     final configuration = {
@@ -206,22 +236,72 @@ class WebRTCService {
       await initialize();
     }
 
-    final offer = await _peerConnection!.createOffer();
-    await _peerConnection!.setLocalDescription(offer);
+    // 检查连接状态
+    if (_peerConnection == null) {
+      throw Exception('PeerConnection 初始化失败');
+    }
 
-    _signalingService.sendOffer(offer.sdp ?? '', offer.type ?? 'offer');
+    // 如果远程描述已设置，说明已经完成了一次连接，需要重新初始化
+    if (_remoteDescriptionSet) {
+      debugPrint('检测到已存在的连接，重新初始化以创建新的 offer');
+      await initialize(forceReinitialize: true);
+    }
+
+    try {
+      final offer = await _peerConnection!.createOffer();
+      await _peerConnection!.setLocalDescription(offer);
+
+      _signalingService.sendOffer(offer.sdp ?? '', offer.type ?? 'offer');
+    } catch (e) {
+      debugPrint('创建 offer 失败: $e');
+      rethrow;
+    }
   }
 
   /// 处理 answer
   Future<void> _handleAnswer(SignalingMessage message) async {
-    if (_peerConnection == null) return;
+    if (_peerConnection == null) {
+      debugPrint('PeerConnection 不存在，忽略 answer');
+      return;
+    }
+
+    // 检查远程描述是否已经设置，避免重复设置
+    if (_remoteDescriptionSet) {
+      debugPrint('远程描述已设置，忽略重复的 answer');
+      return;
+    }
 
     final sdp = message.data['sdp'] as String;
     final type = message.data['type'] as String;
 
-    await _peerConnection!.setRemoteDescription(
-      RTCSessionDescription(sdp, type),
-    );
+    if (sdp.isEmpty) {
+      debugPrint('收到空的 SDP，忽略 answer');
+      return;
+    }
+
+    try {
+      await _peerConnection!.setRemoteDescription(
+        RTCSessionDescription(sdp, type),
+      );
+      _remoteDescriptionSet = true;
+      debugPrint('远程描述已设置，处理 ${_pendingCandidates.length} 个缓存的 candidates');
+      
+      // 处理所有缓存的 candidates
+      for (var candidate in _pendingCandidates) {
+        try {
+          await _peerConnection!.addCandidate(candidate);
+        } catch (e) {
+          debugPrint('添加缓存的 candidate 失败: $e');
+        }
+      }
+      _pendingCandidates.clear();
+    } catch (e) {
+      debugPrint('设置远程描述失败: $e');
+      // 如果设置失败，重置状态，允许下次重试
+      _remoteDescriptionSet = false;
+      // 不重新抛出异常，避免影响其他功能
+      // rethrow;
+    }
   }
 
   /// 处理 ICE candidate
@@ -232,9 +312,27 @@ class WebRTCService {
     final sdpMLineIndex = message.data['sdpMLineIndex'] as int? ?? 0;
     final sdpMid = message.data['sdpMid'] as String? ?? '';
 
-    await _peerConnection!.addCandidate(
-      RTCIceCandidate(candidate, sdpMid, sdpMLineIndex),
-    );
+    final rtcCandidate = RTCIceCandidate(candidate, sdpMid, sdpMLineIndex);
+
+    // 检查远程描述是否已设置
+    // 如果未设置，将 candidate 缓存起来，等远程描述设置后再处理
+    if (!_remoteDescriptionSet) {
+      debugPrint('远程描述尚未设置，缓存 candidate: $candidate');
+      _pendingCandidates.add(rtcCandidate);
+      return;
+    }
+
+    // 远程描述已设置，可以直接添加 candidate
+    try {
+      await _peerConnection!.addCandidate(rtcCandidate);
+    } catch (e) {
+      debugPrint('添加 candidate 失败: $e');
+      // 如果添加失败，尝试缓存（可能是其他原因导致远程描述状态不一致）
+      if (!_pendingCandidates.contains(rtcCandidate)) {
+        _pendingCandidates.add(rtcCandidate);
+        debugPrint('添加 candidate 失败，已缓存: $candidate');
+      }
+    }
   }
 
   /// 切换静音
@@ -316,6 +414,10 @@ class WebRTCService {
 
     await _peerConnection?.close();
     _peerConnection = null;
+
+    // 清理缓存的 candidates
+    _pendingCandidates.clear();
+    _remoteDescriptionSet = false;
 
     await _remoteStreamController.close();
     await _localStreamController.close();

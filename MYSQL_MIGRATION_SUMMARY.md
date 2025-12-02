@@ -140,3 +140,5 @@ query := r.adapter.ConvertPlaceholders(`... WHERE id = $1`)
 - `backend/docs/MYSQL_MIGRATION.md` - 详细迁移指南
 - `config/backend/README.md` - 配置文件说明
 
+
+

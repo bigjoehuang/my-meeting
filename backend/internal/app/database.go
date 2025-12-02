@@ -2,7 +2,6 @@ package app
 
 import (
 	"meeting-app/internal/config"
-	"meeting-app/internal/logger"
 	"meeting-app/internal/repository"
 
 	"gorm.io/gorm"
@@ -45,7 +44,7 @@ func InitDatabase() (*Database, error) {
 		RecordingRepository: recordingRepo,
 	}
 
-	logger.Info("Database initialized successfully with GORM")
+	// 数据库初始化成功，不记录日志以避免可能的递归问题
 	return database, nil
 }
 

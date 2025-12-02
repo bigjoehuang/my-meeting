@@ -214,6 +214,8 @@ class SignalingService {
   Timer? _heartbeatTimer;
   static const Duration _heartbeatInterval = Duration(seconds: 30);
   DateTime? _lastPongTime;
+  DateTime? _lastPingTime; // 记录最后一次发送ping的时间
+  bool _hasReceivedPong = false; // 是否已经收到过pong响应
   static const Duration _pongTimeout = Duration(seconds: 60);
   
   // 消息确认相关
@@ -267,6 +269,8 @@ class SignalingService {
             } else if (signalingMessage.type == SignalingMessageType.pong) {
               // 收到pong，更新心跳时间
               _lastPongTime = DateTime.now();
+              _hasReceivedPong = true; // 标记已收到pong
+              _lastPingTime = null; // 清除ping时间，因为已经收到响应
               return;
             } else if (signalingMessage.type == SignalingMessageType.ack) {
               // 收到消息确认
@@ -304,7 +308,9 @@ class SignalingService {
 
       _isConnected = true;
       _reconnectAttempts = 0; // 重置重连次数
-      _lastPongTime = DateTime.now(); // 重置心跳时间
+      _lastPongTime = null; // 重置心跳时间，等待第一个pong
+      _lastPingTime = null; // 重置ping时间
+      _hasReceivedPong = false; // 重置pong接收标志
       _connectionController.add(true);
       
       // 启动心跳机制
@@ -354,11 +360,24 @@ class SignalingService {
         return;
       }
       
-      // 检查是否超时（超过60秒没收到pong）
-      if (_lastPongTime != null) {
+      // 检查是否超时
+      // 只有在已经收到过pong的情况下才检查超时
+      // 或者如果发送了ping但超过超时时间还没收到pong
+      if (_hasReceivedPong && _lastPongTime != null) {
+        // 已经收到过pong，检查距离最后一次pong的时间
         final timeSinceLastPong = DateTime.now().difference(_lastPongTime!);
         if (timeSinceLastPong > _pongTimeout) {
-          debugPrint('心跳超时，连接可能已断开');
+          debugPrint('心跳超时，距离最后一次pong已超过 ${_pongTimeout.inSeconds} 秒');
+          _isConnected = false;
+          _connectionController.add(false);
+          _scheduleReconnect();
+          return;
+        }
+      } else if (_lastPingTime != null) {
+        // 已经发送过ping但还没收到pong，检查ping发送时间
+        final timeSinceLastPing = DateTime.now().difference(_lastPingTime!);
+        if (timeSinceLastPing > _pongTimeout) {
+          debugPrint('心跳超时，发送ping后 ${_pongTimeout.inSeconds} 秒内未收到pong响应');
           _isConnected = false;
           _connectionController.add(false);
           _scheduleReconnect();
@@ -374,8 +393,13 @@ class SignalingService {
           meetingId: _meetingId,
           data: {},
         ));
+        _lastPingTime = DateTime.now(); // 记录ping发送时间
       } catch (e) {
         debugPrint('发送心跳失败: $e');
+        // 如果发送失败，可能是连接已断开
+        _isConnected = false;
+        _connectionController.add(false);
+        _scheduleReconnect();
       }
     });
   }
@@ -384,6 +408,8 @@ class SignalingService {
   void _stopHeartbeat() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
+    _lastPingTime = null;
+    // 注意：不重置 _lastPongTime 和 _hasReceivedPong，以便重连后可以继续使用
   }
   
   /// 判断是否是重要消息（需要确认）
@@ -449,6 +475,9 @@ class SignalingService {
     }
     _isConnected = false;
     _meetingId = null;
+    _lastPongTime = null;
+    _lastPingTime = null;
+    _hasReceivedPong = false;
     _connectionController.add(false);
   }
 

@@ -40,7 +40,10 @@ func MapServiceErrorToAppError(err error) *AppError {
 		return NewAppError(ErrCodeMeetingNotActive, "Meeting is not active")
 	}
 
-	// Fallback to string matching for other errors
-	return MapServiceError(err)
+	// Return nil to let MapServiceError handle string matching
+	// This prevents infinite recursion
+	return nil
 }
+
+
 

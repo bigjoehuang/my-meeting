@@ -11,3 +11,5 @@ echo "Please review the changes before committing"
 echo "Files that need updating:"
 grep -r "ErrorResponseJSON" backend/internal/handler/ || echo "No files found"
 
+
+

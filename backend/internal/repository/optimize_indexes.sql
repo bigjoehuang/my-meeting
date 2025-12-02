@@ -37,3 +37,5 @@ ON meeting_participants(user_id);
 -- WHERE tablename IN ('meeting_participants', 'users')
 -- ORDER BY tablename, indexname;
 
+
+

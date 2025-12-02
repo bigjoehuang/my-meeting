@@ -270,13 +270,13 @@ def test_join_meeting() -> bool:
     """测试加入会议"""
     print_test("加入会议")
     
-    if "token" not in test_data or "meeting_id" not in test_data or "invite_code" not in test_data:
+    if "token" not in test_data or "invite_code" not in test_data:
         print_error("缺少必要信息，跳过测试")
         return False
     
     status_code, data = make_request(
         "POST",
-        f"{API_BASE_URL}/meetings/{test_data['meeting_id']}/join",
+        f"{API_BASE_URL}/meetings/join",
         headers={"Authorization": f"Bearer {test_data['token']}"},
         data={
             "invite_code": test_data["invite_code"]

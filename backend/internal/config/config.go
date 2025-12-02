@@ -357,11 +357,12 @@ func getDefaultConfig() *Config {
 			Mode: "debug",
 		},
 		Database: DatabaseConfig{
+			Type:     "mysql", // Only MySQL is supported
 			Host:     "localhost",
-			Port:     5432,
-			User:     "meeting_user",
-			Password: "meeting_pass",
-			DBName:   "meeting_app",
+			Port:     3306, // MySQL default port
+			User:     "root",
+			Password: "root@local",
+			DBName:   "meeting",
 		},
 		Redis: RedisConfig{
 			Addr:     "localhost:6379",

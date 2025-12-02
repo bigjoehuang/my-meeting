@@ -951,7 +951,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
       }
     }
     
+    // 清空输入框并收起表情选择器
     _messageController.clear();
+    if (mounted) {
+      setState(() {
+        _showEmojiPicker = false;
+      });
+    }
   }
   
   /// 重试发送消息

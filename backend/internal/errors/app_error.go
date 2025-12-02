@@ -135,6 +135,24 @@ func MapServiceError(err error) *AppError {
 		if contains(errStr, "yourself") || contains(errStr, "your own") {
 			return NewAppError(ErrCodeCannotModifySelf, "Cannot modify yourself")
 		}
+	case contains(errStr, "foreign key constraint fails"):
+		// 处理外键约束错误
+		if contains(errStr, "user_id") && contains(errStr, "users") {
+			return NewAppError(ErrCodeUserNotFound, "User not found")
+		}
+		if contains(errStr, "meeting_id") && contains(errStr, "meetings") {
+			return NewAppError(ErrCodeMeetingNotFound, "Meeting not found")
+		}
+		return NewAppError(ErrCodeBadRequest, "Invalid reference: referenced record does not exist")
+	case contains(errStr, "Error 1452"):
+		// MySQL 外键约束错误代码
+		if contains(errStr, "user_id") && contains(errStr, "users") {
+			return NewAppError(ErrCodeUserNotFound, "User not found")
+		}
+		if contains(errStr, "meeting_id") && contains(errStr, "meetings") {
+			return NewAppError(ErrCodeMeetingNotFound, "Meeting not found")
+		}
+		return NewAppError(ErrCodeBadRequest, "Invalid reference: referenced record does not exist")
 	}
 
 	// Default to internal server error

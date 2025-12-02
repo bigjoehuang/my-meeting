@@ -388,6 +388,15 @@ func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string)
 // GetUserActiveMeeting retrieves the active meeting that a user is currently in
 // Returns the meeting if user is in an active meeting, nil if not in any meeting
 func (s *meetingService) GetUserActiveMeeting(userID int64) (*model.Meeting, error) {
+	// 验证用户是否存在
+	user, err := s.userRepo.GetByID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user: %w", err)
+	}
+	if user == nil {
+		return nil, ErrUserNotFound
+	}
+
 	participant, err := s.meetingRepo.GetActiveParticipantByUserID(userID)
 	if err != nil {
 		return nil, err
