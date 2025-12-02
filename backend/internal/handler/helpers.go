@@ -1,11 +1,11 @@
 package handler
 
 import (
-	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/errors"
 	"meeting-app/internal/middleware"
 	"meeting-app/internal/model"
 )
@@ -21,7 +21,7 @@ func getUserID(c *gin.Context) int64 {
 func requireAuth(c *gin.Context) bool {
 	userID := getUserID(c)
 	if userID == 0 {
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, "User not authenticated", nil)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeUnauthorized, "User not authenticated")
 		return false
 	}
 	return true
@@ -32,7 +32,7 @@ func parseIDParam(c *gin.Context, paramName string) (int64, error) {
 	idStr := c.Param(paramName)
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid ID parameter", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid ID parameter")
 		return 0, err
 	}
 	return id, nil

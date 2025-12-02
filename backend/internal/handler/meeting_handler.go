@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/errors"
 	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
 	"meeting-app/internal/signaling"
@@ -46,7 +47,7 @@ func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
@@ -58,7 +59,7 @@ func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 		req.StartTime,
 	)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to create meeting", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -79,7 +80,7 @@ func (h *MeetingHandler) GetMeeting(c *gin.Context) {
 
 	meeting, err := h.meetingService.GetMeetingByID(id)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -112,13 +113,13 @@ func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
 	invitation, err := h.meetingService.CreateInvitation(meetingID, req.MaxUses, req.ExpirationHours, userID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to create invitation", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -143,28 +144,28 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
 	// Validate invitation and get meeting ID from it
 	invitation, err := h.meetingService.ValidateInvitation(req.InviteCode)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid invitation code", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
 	// Get meeting information
 	meeting, err := h.meetingService.GetMeetingByID(invitation.MeetingID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Meeting not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
 	// Join the meeting
 	participant, err := h.meetingService.JoinMeeting(invitation.MeetingID, userID, "participant")
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to join meeting", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -213,14 +214,14 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
 	// Get meeting information for WebSocket broadcast
 	meeting, err := h.meetingService.GetMeetingByID(req.MeetingID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Meeting not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -244,7 +245,7 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 	// Leave the meeting
 	err = h.meetingService.LeaveMeetingByUserID(req.MeetingID, userID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to leave meeting", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -263,7 +264,7 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 	// Get meeting to get meeting UUID
 	meeting, err := h.meetingService.GetMeetingByID(id)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -280,7 +281,7 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 		},
 	)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get participants", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -299,7 +300,7 @@ func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
 
 	meeting, err := h.meetingService.GetUserActiveMeeting(userID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusInternalServerError, "Failed to get user active meeting", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -333,19 +334,19 @@ func (h *MeetingHandler) EndMeeting(c *gin.Context) {
 	// Get meeting to check if user is host
 	meeting, err := h.meetingService.GetMeetingByID(meetingID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
 	// Check if user is the host
 	if meeting.HostUserID != userID {
-		middleware.ErrorResponseJSON(c, http.StatusForbidden, "Only the host can end the meeting", nil)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost, "Only the host can end the meeting")
 		return
 	}
 
 	// End the meeting
 	if err := h.meetingService.EndMeeting(meetingID, userID); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to end meeting", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -381,13 +382,13 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 	// Get meeting to check if user is host and get meeting UUID
 	meeting, err := h.meetingService.GetMeetingByID(meetingID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
 	// Check if user is the host
 	if meeting.HostUserID != hostUserID {
-		middleware.ErrorResponseJSON(c, http.StatusForbidden, "Only the host can control participant microphone", nil)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost, "Only the host can control participant microphone")
 		return
 	}
 
@@ -397,20 +398,20 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
 	// Cannot mute yourself
 	if req.UserID == hostUserID {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Cannot control your own microphone", nil)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf, "Cannot control your own microphone")
 		return
 	}
 
 	// Set mute status via signaling hub
 	success := h.signalingHub.SetClientMuteStatus(meeting.MeetingID.String(), req.UserID, req.IsMuted, hostUserID)
 	if !success {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Participant not found in meeting", nil)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound, "Participant not found in meeting")
 		return
 	}
 
@@ -435,13 +436,13 @@ func (h *MeetingHandler) RemoveParticipant(c *gin.Context) {
 	// Get meeting to check if user is host and get meeting UUID
 	meeting, err := h.meetingService.GetMeetingByID(meetingID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Meeting not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
 	// Check if user is the host
 	if meeting.HostUserID != hostUserID {
-		middleware.ErrorResponseJSON(c, http.StatusForbidden, "Only the host can remove participants", nil)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost, "Only the host can remove participants")
 		return
 	}
 
@@ -450,20 +451,20 @@ func (h *MeetingHandler) RemoveParticipant(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
 	// Cannot remove yourself
 	if req.UserID == hostUserID {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Cannot remove yourself", nil)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf, "Cannot remove yourself")
 		return
 	}
 
 	// Remove participant via signaling hub (sends kick message)
 	success := h.signalingHub.RemoveParticipant(meeting.MeetingID.String(), req.UserID, hostUserID)
 	if !success {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Participant not found in meeting", nil)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound, "Participant not found in meeting")
 		return
 	}
 

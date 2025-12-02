@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/errors"
 	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
 )
@@ -50,13 +51,13 @@ type UserResponse struct {
 func (h *UserHandler) Register(c *gin.Context) {
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
 	user, err := h.userService.RegisterUser(req.Username, req.Email, req.Password, req.Nickname, req.AvatarURL)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Registration failed", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
@@ -73,29 +74,27 @@ func (h *UserHandler) Register(c *gin.Context) {
 func (h *UserHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
 	user, err := h.userService.LoginUser(req.Username, req.Password)
 	if err != nil {
-		// 根据错误类型返回更友好的错误消息
-		var errorMessage string
+		// Map service errors to appropriate error codes
 		if err == service.ErrUserNotFound {
-			errorMessage = "用户名不存在"
+			middleware.ErrorResponseWithCode(c, errors.ErrCodeUserNotFound, "用户名不存在")
 		} else if err == service.ErrInvalidPassword {
-			errorMessage = "密码错误"
+			middleware.ErrorResponseWithCode(c, errors.ErrCodeInvalidPassword, "密码错误")
 		} else {
-			errorMessage = "登录失败，请检查用户名和密码"
+			middleware.ErrorResponse(c, err)
 		}
-		middleware.ErrorResponseJSON(c, http.StatusUnauthorized, errorMessage, err)
 		return
 	}
 
 	// Generate JWT token
 	token, err := middleware.GenerateToken(user.ID, user.Username)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusInternalServerError, "Failed to generate token", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeInternalServer, "Failed to generate token")
 		return
 	}
 
@@ -122,7 +121,7 @@ func (h *UserHandler) GetUserProfile(c *gin.Context) {
 
 	user, err := h.userService.GetUserByID(id)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "User not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 

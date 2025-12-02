@@ -1,11 +1,11 @@
 package handler
 
 import (
-	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/errors"
 	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
 )
@@ -40,17 +40,17 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Invalid request parameters", err)
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
 		return
 	}
 
 	message, err := h.chatService.SendMessage(meetingID, userID, req.MessageType, req.Content)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to send message", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
-	middleware.SuccessResponse(c, http.StatusCreated, "Message sent successfully", gin.H{
+	middleware.SuccessResponse(c, 201, "Message sent successfully", gin.H{
 		"id":             message.ID,
 		"meeting_id":     message.MeetingID,
 		"sender_user_id": message.SenderUserID,
@@ -83,11 +83,11 @@ func (h *ChatHandler) GetMessages(c *gin.Context) {
 
 	messages, err := h.chatService.GetMessages(meetingID, limit, beforeID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get messages", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
-	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
+	middleware.SuccessResponse(c, 200, "success", gin.H{
 		"messages": messages,
 		"count":    len(messages),
 	})
@@ -105,11 +105,11 @@ func (h *ChatHandler) DeleteMessage(c *gin.Context) {
 	}
 
 	if err := h.chatService.DeleteMessage(messageID); err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Failed to delete message", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
-	middleware.SuccessResponse(c, http.StatusOK, "Message deleted successfully", nil)
+	middleware.SuccessResponse(c, 200, "Message deleted successfully", nil)
 }
 
 // RecordingHandler handles recording-related HTTP requests
@@ -133,11 +133,11 @@ func (h *RecordingHandler) GetRecordings(c *gin.Context) {
 
 	recordings, err := h.recordingService.GetRecordings(meetingID)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Failed to get recordings", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
-	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
+	middleware.SuccessResponse(c, 200, "success", gin.H{
 		"recordings": recordings,
 		"count":      len(recordings),
 	})
@@ -152,9 +152,9 @@ func (h *RecordingHandler) GetRecording(c *gin.Context) {
 
 	recording, err := h.recordingService.GetRecordingByID(id)
 	if err != nil {
-		middleware.ErrorResponseJSON(c, http.StatusNotFound, "Recording not found", err)
+		middleware.ErrorResponse(c, err)
 		return
 	}
 
-	middleware.SuccessResponse(c, http.StatusOK, "success", recording)
+	middleware.SuccessResponse(c, 200, "success", recording)
 }
