@@ -1,0 +1,38 @@
+# 预发布环境配置文件
+# 继承自 config.yaml，覆盖预发布环境特定配置
+
+server:
+  port: 8080
+  mode: release # 预发布环境使用release模式
+
+database:
+  host: ${MEETING_DATABASE_HOST:-staging-db.example.com}
+  port: 5432
+  user: ${MEETING_DATABASE_USER:-meeting_user}
+  password: ${MEETING_DATABASE_PASSWORD} # 必须通过环境变量设置
+  dbname: meeting_app_staging
+  sslmode: require # 预发布环境要求SSL
+
+redis:
+  addr: ${MEETING_REDIS_ADDR:-staging-redis.example.com:6379}
+  password: ${MEETING_REDIS_PASSWORD} # 必须通过环境变量设置
+  db: 0
+
+jwt:
+  secret: ${MEETING_JWT_SECRET} # 必须通过环境变量设置，不要硬编码
+  expire: 86400
+
+cors:
+  allowed_origins:
+    - https://staging.example.com
+    - https://staging-api.example.com
+  allow_credentials: true
+  max_age: 86400
+
+log:
+  level: info  # 预发布环境使用info级别日志
+  format: json # 预发布环境使用JSON格式日志，便于日志系统处理
+
+recording:
+  storage_path: /var/recordings/staging  # 预发布环境使用绝对路径
+

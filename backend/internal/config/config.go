@@ -76,44 +76,90 @@ type RecordingConfig struct {
 var globalConfig *Config
 
 // LoadConfig loads configuration from file and environment variables
+// Supports multi-environment configuration:
+// 1. Load base config.yaml
+// 2. Load environment-specific config (config.{env}.yaml) if exists
+// 3. Override with environment variables
+// Environment is determined by MEETING_ENV or APP_ENV environment variable
 func LoadConfig(configPath string) (*Config, error) {
+	// Get environment (default to "dev")
+	env := getEnvironment()
+	
 	// Set default config path if not provided
+	configDir := ""
 	if configPath == "" {
-		// Try to find config file relative to project root
+		// Try to find config directory relative to project root
 		workDir, _ := os.Getwd()
-		configPath = filepath.Join(workDir, "..", "config", "backend", "config.yaml")
+		configDir = filepath.Join(workDir, "..", "config", "backend")
 		
 		// If not found, try absolute path
-		if _, err := os.Stat(configPath); os.IsNotExist(err) {
-			configPath = filepath.Join(workDir, "config", "backend", "config.yaml")
+		if _, err := os.Stat(configDir); os.IsNotExist(err) {
+			configDir = filepath.Join(workDir, "config", "backend")
 		}
+	} else {
+		configDir = filepath.Dir(configPath)
 	}
 
-	viper.SetConfigFile(configPath)
 	viper.SetConfigType("yaml")
 
 	// Enable environment variable override
 	viper.AutomaticEnv()
 	viper.SetEnvPrefix("MEETING")
-
-	// Set defaults
+	
+	// Set defaults first
 	setDefaults()
 
-	// Read config file
+	// Step 1: Load base config.yaml
+	baseConfigPath := filepath.Join(configDir, "config.yaml")
+	if configPath != "" {
+		baseConfigPath = configPath
+	}
+	
+	viper.SetConfigFile(baseConfigPath)
 	if err := viper.ReadInConfig(); err != nil {
-		return nil, fmt.Errorf("failed to read config file: %w", err)
+		// Base config is optional if environment config exists
+		if env == "dev" {
+			return nil, fmt.Errorf("failed to read base config file: %w", err)
+		}
+	} else {
+		// Merge base config
+		if err := viper.MergeInConfig(); err != nil {
+			return nil, fmt.Errorf("failed to merge base config: %w", err)
+		}
 	}
 
+	// Step 2: Load environment-specific config if exists
+	envConfigPath := filepath.Join(configDir, fmt.Sprintf("config.%s.yaml", env))
+	if _, err := os.Stat(envConfigPath); err == nil {
+		viper.SetConfigFile(envConfigPath)
+		if err := viper.MergeInConfig(); err != nil {
+			return nil, fmt.Errorf("failed to merge environment config (%s): %w", envConfigPath, err)
+		}
+	}
+
+	// Unmarshal config
 	var config Config
 	if err := viper.Unmarshal(&config); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
 	}
 
-	// Override with environment variables if set
+	// Step 3: Override with environment variables if set
 	overrideWithEnv(&config)
 
 	globalConfig = &config
 	return &config, nil
+}
+
+// getEnvironment returns the current environment
+// Checks MEETING_ENV first, then APP_ENV, defaults to "dev"
+func getEnvironment() string {
+	if env := os.Getenv("MEETING_ENV"); env != "" {
+		return env
+	}
+	if env := os.Getenv("APP_ENV"); env != "" {
+		return env
+	}
+	return "dev" // Default to development
 }
 
 // GetConfig returns the global configuration
@@ -177,7 +223,9 @@ func setDefaults() {
 }
 
 // overrideWithEnv overrides config with environment variables
+// Environment variables take highest priority and override all config file values
 func overrideWithEnv(config *Config) {
+	// Server config
 	if port := os.Getenv("MEETING_SERVER_PORT"); port != "" {
 		config.Server.Port = port
 	}
@@ -185,8 +233,14 @@ func overrideWithEnv(config *Config) {
 		config.Server.Mode = mode
 	}
 
+	// Database config
 	if host := os.Getenv("MEETING_DATABASE_HOST"); host != "" {
 		config.Database.Host = host
+	}
+	if portStr := os.Getenv("MEETING_DATABASE_PORT"); portStr != "" {
+		if port, err := parseInt(portStr); err == nil {
+			config.Database.Port = port
+		}
 	}
 	if user := os.Getenv("MEETING_DATABASE_USER"); user != "" {
 		config.Database.User = user
@@ -197,10 +251,52 @@ func overrideWithEnv(config *Config) {
 	if dbname := os.Getenv("MEETING_DATABASE_DBNAME"); dbname != "" {
 		config.Database.DBName = dbname
 	}
+	if sslmode := os.Getenv("MEETING_DATABASE_SSLMODE"); sslmode != "" {
+		config.Database.SSLMode = sslmode
+	}
 
+	// Redis config
+	if addr := os.Getenv("MEETING_REDIS_ADDR"); addr != "" {
+		config.Redis.Addr = addr
+	}
+	if password := os.Getenv("MEETING_REDIS_PASSWORD"); password != "" {
+		config.Redis.Password = password
+	}
+	if dbStr := os.Getenv("MEETING_REDIS_DB"); dbStr != "" {
+		if db, err := parseInt(dbStr); err == nil {
+			config.Redis.DB = db
+		}
+	}
+
+	// JWT config
 	if secret := os.Getenv("MEETING_JWT_SECRET"); secret != "" {
 		config.JWT.Secret = secret
 	}
+	if expireStr := os.Getenv("MEETING_JWT_EXPIRE"); expireStr != "" {
+		if expire, err := parseInt(expireStr); err == nil {
+			config.JWT.Expire = expire
+		}
+	}
+
+	// Log config
+	if level := os.Getenv("MEETING_LOG_LEVEL"); level != "" {
+		config.Log.Level = level
+	}
+	if format := os.Getenv("MEETING_LOG_FORMAT"); format != "" {
+		config.Log.Format = format
+	}
+
+	// Recording config
+	if storagePath := os.Getenv("MEETING_RECORDING_STORAGE_PATH"); storagePath != "" {
+		config.Recording.StoragePath = storagePath
+	}
+}
+
+// parseInt parses a string to int, returns error if parsing fails
+func parseInt(s string) (int, error) {
+	var result int
+	_, err := fmt.Sscanf(s, "%d", &result)
+	return result, err
 }
 
 // getDefaultConfig returns default configuration

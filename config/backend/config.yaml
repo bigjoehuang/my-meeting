@@ -1,4 +1,8 @@
-# 后端服务配置文件
+# 后端服务基础配置文件
+# 所有环境的通用配置
+# 环境特定配置请查看 config.{env}.yaml 文件
+# 支持的环境：dev, staging, prod
+# 通过 MEETING_ENV 或 APP_ENV 环境变量指定环境
 
 server:
   port: 8080

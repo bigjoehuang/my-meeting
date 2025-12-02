@@ -1,0 +1,27 @@
+# 开发环境配置文件
+# 继承自 config.yaml，覆盖开发环境特定配置
+
+server:
+  port: 8080
+  mode: debug # 开发环境使用debug模式
+
+database:
+  host: localhost
+  port: 5432
+  user: meeting_user
+  password: meeting_pass
+  dbname: meeting_app_dev # 开发环境使用独立的数据库
+  sslmode: disable
+
+redis:
+  addr: localhost:6379
+  password: ""
+  db: 0
+
+log:
+  level: debug  # 开发环境使用debug级别日志
+  format: text  # 开发环境使用文本格式日志，便于阅读
+
+recording:
+  storage_path: ./recordings/dev  # 开发环境录制文件存储路径
+

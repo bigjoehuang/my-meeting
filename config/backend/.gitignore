@@ -1,0 +1,9 @@
+# 忽略环境变量文件（如果使用）
+.env
+.env.local
+.env.*.local
+
+# 忽略包含敏感信息的配置文件
+config.prod.local.yaml
+config.staging.local.yaml
+
