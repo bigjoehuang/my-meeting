@@ -119,7 +119,7 @@ def test_participant_operations():
     
     print_test("加入会议")
     status_code, data = http_client.post(
-        f"/meetings/{test_meeting.meeting_id}/join",
+        "/meetings/join",
         headers=test_user.get_auth_header(),
         data={"invite_code": invite_code}
     )

@@ -121,7 +121,8 @@ class VoiceActivityDetector {
       final stats = await peerConnection.getStats(track);
       
       // 查找音频输入/输出统计
-      for (var report in stats.values) {
+      // stats是List<StatsReport>，直接遍历
+      for (var report in stats) {
         if (report.type == 'media-source' || report.type == 'remote-inbound-rtp') {
           // 尝试获取audioLevel或类似指标
           // 注意：不同浏览器的统计API可能不同
