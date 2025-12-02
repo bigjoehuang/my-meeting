@@ -153,8 +153,17 @@ class MeetingProvider with ChangeNotifier {
       // 创建并发送 offer
       await _webrtcService.createOffer();
       
-      // 立即拉取最新的在线用户列表
+      // 等待一下确保数据库事务已提交
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      // 立即拉取最新的在线用户列表（包括自己）
       await loadParticipants();
+      
+      // 如果第一次加载失败或参与者列表为空，再尝试一次
+      if (_participants.isEmpty) {
+        await Future.delayed(const Duration(milliseconds: 300));
+        await loadParticipants();
+      }
       
       // 设置语音活动检测
       _setupVoiceDetection();
@@ -328,24 +337,49 @@ class MeetingProvider with ChangeNotifier {
       _currentMeeting = meeting;
       
       final newParticipants = await _apiService.getParticipants(_currentMeeting!.id);
-      // 合并现有参与者的麦克风状态（如果存在）
+      
+      // 创建现有参与者的映射（按 userId）以快速查找
+      final existingMap = <int, Participant>{};
+      for (final p in _participants) {
+        existingMap[p.userId] = p;
+      }
+      
+      // 合并新参与者列表，保留现有参与者的麦克风状态
       final updatedParticipants = newParticipants.map((newP) {
-        final existing = _participants.firstWhere(
-          (old) => old.userId == newP.userId,
-          orElse: () => newP,
-        );
-        // 如果参与者已存在，保留其麦克风状态（除非新数据有更新）
-        return existing.userId == newP.userId && existing.isMuted != newP.isMuted
-            ? newP
-            : existing.copyWith(isMuted: newP.isMuted);
+        final existing = existingMap[newP.userId];
+        if (existing != null) {
+          // 如果参与者已存在，保留其麦克风状态（除非新数据有更新）
+          return existing.isMuted != newP.isMuted || existing.isMutedByHost != newP.isMutedByHost
+              ? newP
+              : existing.copyWith(
+                  isMuted: newP.isMuted,
+                  isMutedByHost: newP.isMutedByHost,
+                );
+        }
+        // 新参与者，直接使用
+        return newP;
       }).toList();
       
-      // 只在参与者真正变化时才通知，避免频繁更新
-      if (updatedParticipants.length != _participants.length ||
-          !updatedParticipants.every((p) => _participants.any((old) => 
-            old.userId == p.userId && 
-            old.isMuted == p.isMuted && 
-            old.isMutedByHost == p.isMutedByHost))) {
+      // 检查是否有变化（新增、删除或状态变化）
+      bool hasChanges = updatedParticipants.length != _participants.length;
+      if (!hasChanges) {
+        // 检查每个参与者的状态是否有变化
+        for (final newP in updatedParticipants) {
+          final oldP = existingMap[newP.userId];
+          if (oldP == null || 
+              oldP.isMuted != newP.isMuted || 
+              oldP.isMutedByHost != newP.isMutedByHost ||
+              oldP.role != newP.role ||
+              oldP.username != newP.username ||
+              oldP.nickname != newP.nickname) {
+            hasChanges = true;
+            break;
+          }
+        }
+      }
+      
+      // 只在参与者真正变化时才更新并通知
+      if (hasChanges) {
         _participants = updatedParticipants;
         notifyListeners();
       }

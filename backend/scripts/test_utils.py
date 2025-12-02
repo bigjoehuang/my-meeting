@@ -120,6 +120,8 @@ class TestUser:
                 "nickname": self.nickname
             }
         )
+        if status_code not in [200, 201]:
+            print_error(f"注册失败 (HTTP {status_code}): {data}")
         return status_code in [200, 201]
     
     def login(self) -> bool:
@@ -136,13 +138,19 @@ class TestUser:
             self.token = data["data"]["token"]
             self.user_id = data["data"].get("user_id")
             return True
+        else:
+            print_error(f"登录失败 (HTTP {status_code}): {data}")
         return False
     
     def setup(self) -> bool:
         """设置用户（注册 + 登录）"""
         if not self.register():
+            print_error(f"用户注册失败 (Username: {self.username})")
             return False
-        return self.login()
+        if not self.login():
+            print_error(f"用户登录失败 (Username: {self.username})")
+            return False
+        return True
     
     def get_auth_header(self) -> Dict[str, str]:
         """获取认证头"""

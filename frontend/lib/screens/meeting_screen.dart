@@ -13,6 +13,11 @@ import '../models/message.dart';
 import '../widgets/avatar_widget.dart';
 import '../widgets/emoji_picker_widget.dart';
 import '../widgets/signal_strength_widget.dart';
+import 'meeting/chat_area.dart';
+import 'meeting/participants_area.dart';
+import 'meeting/control_bar.dart';
+import 'meeting/meeting_info_dialog.dart';
+import 'meeting/meeting_screen_utils.dart';
 
 /// 等待界面（独立的 Widget，避免频繁重建）
 class _WaitingView extends StatelessWidget {
@@ -145,12 +150,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
   final RTCVideoRenderer _localRenderer = RTCVideoRenderer();
   final List<RTCVideoRenderer> _remoteRenderers = [];
   final List<ChatMessage> _messages = [];
-  final TextEditingController _messageController = TextEditingController();
   final ScrollController _messageScrollController = ScrollController();
   bool _isScrolledToBottom = true; // 是否滚动到底部
   bool _showChat = false;
   bool _showParticipants = false;
-  bool _showEmojiPicker = false; // 是否显示表情选择器
   int? _lastBuildTime; // 用于限制 build 日志频率
   int _unreadMessageCount = 0; // 未读消息数量
   int? _currentSpeakerId; // 当前说话者ID
@@ -419,47 +422,87 @@ class _MeetingScreenState extends State<MeetingScreen> {
         // 立即处理消息，无延迟，保证实时性
         // 不使用 postFrameCallback，直接更新，减少延迟
         if (mounted) {
-          final authProvider = Provider.of<AuthProvider>(context, listen: false);
-          final currentUserId = authProvider.currentUser?.id ?? 0;
-          final messageSenderId = int.tryParse(message.from) ?? 0;
-          final messageContent = message.data['content'] ?? '';
-          
-          // 如果是自己的消息，检查是否已经存在（避免重复）
-          if (messageSenderId == currentUserId) {
-            // 检查是否已经有相同内容的消息（最近1秒内）
-            final now = DateTime.now();
-            final recentMessage = _messages.where((m) {
-              return m.senderUserId == currentUserId &&
-                     m.content == messageContent &&
-                     (now.difference(m.sentAt).inSeconds < 2);
-            }).isNotEmpty;
+          try {
+            final authProvider = Provider.of<AuthProvider>(context, listen: false);
+            final currentUserId = authProvider.currentUser?.id ?? 0;
+            final messageSenderId = int.tryParse(message.from) ?? 0;
             
-            if (recentMessage) {
-              // 消息已存在，可能是自己发送的，不重复添加
+            // 验证消息内容
+            final messageContent = message.data['content']?.toString() ?? '';
+            if (messageContent.isEmpty) {
+              debugPrint('收到空消息内容，跳过处理');
               return;
             }
-          }
-          
-          setState(() {
-            _messages.add(ChatMessage(
-              id: message.data['id'] as int? ?? DateTime.now().millisecondsSinceEpoch,
-              meetingId: widget.meeting.id,
-              senderUserId: messageSenderId,
-              messageType: message.data['message_type'] ?? 'text',
-              content: messageContent,
-              sentAt: message.data['sent_at'] != null 
-                  ? DateTime.parse(message.data['sent_at'] as String)
-                  : DateTime.now(),
-            ));
-            // 如果聊天界面是关闭的，增加未读消息数量
-            if (!_showChat) {
-              _unreadMessageCount++;
+            
+            // 如果是自己的消息，检查是否已经存在（避免重复）
+            if (messageSenderId == currentUserId) {
+              // 检查是否已经有相同内容的消息（最近1秒内）
+              final now = DateTime.now();
+              final recentMessage = _messages.where((m) {
+                return m.senderUserId == currentUserId &&
+                       m.content == messageContent &&
+                       (now.difference(m.sentAt).inSeconds < 2);
+              }).isNotEmpty;
+              
+              if (recentMessage) {
+                // 消息已存在，可能是自己发送的，不重复添加
+                return;
+              }
             }
-          });
-          // 检查滚动位置后再决定是否滚动
-          _checkScrollPosition();
-          if (_isScrolledToBottom) {
-            _scrollToBottom();
+            
+            // 安全解析时间戳
+            DateTime sentAt;
+            try {
+              final sentAtStr = message.data['sent_at']?.toString();
+              if (sentAtStr != null && sentAtStr.isNotEmpty) {
+                sentAt = DateTime.parse(sentAtStr);
+              } else {
+                sentAt = DateTime.now();
+              }
+            } catch (e) {
+              debugPrint('解析消息时间戳失败: $e，使用当前时间');
+              sentAt = DateTime.now();
+            }
+            
+            // 安全解析消息ID
+            int messageId;
+            try {
+              final idValue = message.data['id'];
+              if (idValue is int) {
+                messageId = idValue;
+              } else if (idValue is String) {
+                messageId = int.tryParse(idValue) ?? DateTime.now().millisecondsSinceEpoch;
+              } else {
+                messageId = DateTime.now().millisecondsSinceEpoch;
+              }
+            } catch (e) {
+              debugPrint('解析消息ID失败: $e，使用时间戳');
+              messageId = DateTime.now().millisecondsSinceEpoch;
+            }
+            
+            setState(() {
+              _messages.add(ChatMessage(
+                id: messageId,
+                meetingId: widget.meeting.id,
+                senderUserId: messageSenderId,
+                messageType: message.data['message_type']?.toString() ?? 'text',
+                content: messageContent,
+                sentAt: sentAt,
+              ));
+              // 如果聊天界面是关闭的，增加未读消息数量
+              if (!_showChat) {
+                _unreadMessageCount++;
+              }
+            });
+            // 检查滚动位置后再决定是否滚动
+            _checkScrollPosition();
+            if (_isScrolledToBottom) {
+              _scrollToBottom();
+            }
+          } catch (e, stackTrace) {
+            debugPrint('处理聊天消息时出错: $e');
+            debugPrint('堆栈跟踪: $stackTrace');
+            // 不显示错误给用户，静默失败，避免影响其他功能
           }
         }
       } else if (message.type == SignalingMessageType.join || message.type == SignalingMessageType.leave) {
@@ -840,8 +883,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
     });
   }
 
-  Future<void> _sendMessage() async {
-    final text = _messageController.text.trim();
+  Future<void> _sendMessage(String text) async {
+    text = text.trim();
     if (text.isEmpty) return;
 
     // 检查网络连接
@@ -923,9 +966,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
           });
         }
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       // 发送失败，更新状态为失败
       debugPrint('发送消息失败: $e');
+      debugPrint('堆栈跟踪: $stackTrace');
       if (mounted) {
         setState(() {
           final index = _messages.indexWhere((m) => m.id == tempId);
@@ -936,7 +980,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
           }
         });
         
-        ScaffoldMessenger.of(context).showSnackBar(
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text('消息发送失败'),
             duration: const Duration(seconds: 2),
@@ -951,13 +996,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
       }
     }
     
-    // 清空输入框并收起表情选择器
-    _messageController.clear();
-    if (mounted) {
-      setState(() {
-        _showEmojiPicker = false;
-      });
-    }
   }
   
   /// 重试发送消息
@@ -1163,7 +1201,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
     for (var renderer in _remoteRenderers) {
       renderer.dispose();
     }
-    _messageController.dispose();
+    // _messageController 已移至 ChatArea 组件内部管理
     _messageScrollController.dispose();
     super.dispose();
   }
@@ -1236,7 +1274,16 @@ class _MeetingScreenState extends State<MeetingScreen> {
         },
         onShowInfo: () {
           final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-          _showMeetingInfo(context, meetingProvider);
+          if (meetingProvider.currentInvitation == null) {
+            meetingProvider.createInvitation();
+          }
+          showDialog(
+            context: context,
+            builder: (ctx) => MeetingInfoDialog(
+              meeting: widget.meeting,
+              meetingProvider: meetingProvider,
+            ),
+          );
         },
       ),
       // 使用 RepaintBoundary 隔离 body，避免频繁重绘
@@ -1249,13 +1296,28 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 // 主界面：显示参与者列表（不显示视频）
                 Expanded(
                   flex: _showChat ? 2 : 1,
-                  child: _buildParticipantsArea(meetingProvider),
+                  child: ParticipantsArea(
+                    participants: meetingProvider.participants,
+                    currentSpeakerId: _currentSpeakerId,
+                    meeting: widget.meeting,
+                    meetingProvider: meetingProvider,
+                  ),
                 ),
                 // 聊天区域
                 if (_showChat)
                   SizedBox(
                     width: 300,
-                    child: _buildChatArea(),
+                    child: ChatArea(
+                      messages: _messages,
+                      scrollController: _messageScrollController,
+                      hasMoreMessages: _hasMoreMessages,
+                      isLoadingMessages: _isLoadingMessages,
+                      onLoadMore: _loadMoreMessages,
+                      onSendMessage: (text) => _sendMessage(text),
+                      onRetryMessage: _retrySendMessage,
+                      unreadCount: _unreadMessageCount,
+                      showChat: _showChat,
+                    ),
                   ),
               ],
             );
@@ -1264,7 +1326,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
       ),
         // 使用 RepaintBoundary 隔离 bottomNavigationBar，避免频繁重绘
         bottomNavigationBar: RepaintBoundary(
-          child: _buildControlBar(meetingProvider),
+          child: ControlBar(
+            meeting: widget.meeting,
+            onEndMeeting: _endMeeting,
+            onLeaveMeeting: () => _leaveMeeting(isHost: false),
+          ),
         ),
           ),
           // 网络状态指示器
@@ -1360,282 +1426,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
     );
   }
 
-  Widget _buildChatArea() {
-    return Container(
-      color: Colors.grey[100],
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: Colors.blue,
-            child: const Row(
-              children: [
-                Icon(Icons.chat, color: Colors.white),
-                SizedBox(width: 8),
-                Text(
-                  '聊天',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              controller: _messageScrollController,
-              padding: const EdgeInsets.all(8),
-              reverse: false, // 正常顺序（从顶部开始）
-              itemCount: _messages.length + (_hasMoreMessages ? 1 : 0), // 如果有更多消息，显示加载指示器
-              itemBuilder: (context, index) {
-                // 如果是第一条且还有更多消息，显示加载更多按钮
-                if (index == 0 && _hasMoreMessages) {
-                  return Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Center(
-                      child: _isLoadingMessages
-                          ? const CircularProgressIndicator()
-                          : TextButton(
-                              onPressed: _loadMoreMessages,
-                              child: const Text('加载更多历史消息'),
-                            ),
-                    ),
-                  );
-                }
-                
-                // 调整索引（如果显示了加载更多按钮）
-                final messageIndex = _hasMoreMessages ? index - 1 : index;
-                if (messageIndex < 0 || messageIndex >= _messages.length) {
-                  return const SizedBox.shrink();
-                }
-                
-                final message = _messages[messageIndex];
-                final isSystemMessage = message.messageType == 'system';
-                
-                if (isSystemMessage) {
-                  // 系统消息样式（居中显示，灰色背景）
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.grey[300],
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            message.content,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey[700],
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                
-                // 判断是否是自己的消息
-                final authProvider = Provider.of<AuthProvider>(context, listen: false);
-                final currentUserId = authProvider.currentUser?.id ?? 0;
-                final isMyMessage = message.senderUserId == currentUserId;
-                
-                if (isMyMessage) {
-                  // 自己的消息：右侧显示，绿色背景
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.green[400],
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  message.content,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _formatTime(message.sentAt),
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: Colors.white.withValues(alpha: 0.7),
-                                      ),
-                                    ),
-                                    // 显示发送状态
-                                    if (message.sendStatus != null) ...[
-                                      const SizedBox(width: 4),
-                                      _buildSendStatusIcon(message.sendStatus!),
-                                    ],
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        AvatarWidget(
-                          avatarUrl: authProvider.currentUser?.avatarUrl,
-                          nickname: authProvider.currentUser?.nickname,
-                          username: authProvider.currentUser?.username,
-                          userId: authProvider.currentUser?.id,
-                          radius: 16,
-                        ),
-                      ],
-                    ),
-                  );
-                } else {
-                  // 其他人的消息：左侧显示，默认样式
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AvatarWidget(
-                          avatarUrl: null, // TODO: 从消息中获取发送者头像
-                          nickname: null,
-                          username: null,
-                          userId: message.senderUserId,
-                          radius: 16,
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.grey[300]!),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '用户 ${message.senderUserId}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Colors.grey,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  message.content,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _formatTime(message.sentAt),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.grey[600],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-              },
-            ),
-          ),
-          // 表情选择器
-          if (_showEmojiPicker)
-            EmojiPickerWidget(
-              onEmojiSelected: (emoji) {
-                final text = _messageController.text;
-                final selection = _messageController.selection;
-                final newText = text.replaceRange(
-                  selection.start,
-                  selection.end,
-                  emoji,
-                );
-                _messageController.value = TextEditingValue(
-                  text: newText,
-                  selection: TextSelection.collapsed(
-                    offset: selection.start + (emoji.length as int),
-                  ),
-                );
-              },
-            ),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.grey.withValues(alpha: 0.2),
-                  spreadRadius: 1,
-                  blurRadius: 3,
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: Icon(
-                    _showEmojiPicker ? Icons.keyboard : Icons.emoji_emotions,
-                    color: _showEmojiPicker ? Colors.blue : Colors.grey,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _showEmojiPicker = !_showEmojiPicker;
-                    });
-                  },
-                  tooltip: _showEmojiPicker ? '隐藏表情' : '显示表情',
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _messageController,
-                    decoration: const InputDecoration(
-                      hintText: '输入消息...',
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                    ),
-                    onSubmitted: (_) => _sendMessage(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  icon: const Icon(Icons.send),
-                  onPressed: _sendMessage,
-                  color: Colors.blue,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  // _buildChatArea 方法已移至 meeting/chat_area.dart 组件
 
   Widget _buildControlBar(MeetingProvider meetingProvider) {
     // 使用 Consumer 只监听 isMuted 和 isVideoOn 的变化
@@ -1752,198 +1543,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
   }
 
   String _formatTime(DateTime time) {
-    return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+    return MeetingScreenUtils.formatTime(time);
   }
   
-  /// 构建发送状态图标
-  Widget _buildSendStatusIcon(MessageSendStatus status) {
-    switch (status) {
-      case MessageSendStatus.sending:
-        return const SizedBox(
-          width: 12,
-          height: 12,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
-          ),
-        );
-      case MessageSendStatus.sent:
-        return const Icon(
-          Icons.check,
-          size: 12,
-          color: Colors.white70,
-        );
-      case MessageSendStatus.failed:
-        return const Icon(
-          Icons.error_outline,
-          size: 12,
-          color: Colors.red,
-        );
-    }
-  }
-
-  /// 显示会议详情对话框
-  Future<void> _showMeetingInfo(BuildContext context, MeetingProvider meetingProvider) async {
-    // 如果没有邀请码，尝试创建一个
-    if (meetingProvider.currentInvitation == null) {
-      await meetingProvider.createInvitation();
-    }
-
-    final invitation = meetingProvider.currentInvitation;
-
-    if (!context.mounted) return;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.info_outline, color: Colors.blue),
-            SizedBox(width: 8),
-            Text('会议详情'),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (invitation != null) ...[
-                _buildInfoRow(
-                  context,
-                  label: '邀请码',
-                  value: invitation.inviteCode,
-                  icon: Icons.vpn_key,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '有效期至: ${_formatDateTime(invitation.expiresAt)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[600],
-                  ),
-                ),
-                Text(
-                  '使用次数: ${invitation.currentUses}/${invitation.maxUses}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[600],
-                  ),
-                ),
-              ] else ...[
-                const Text(
-                  '邀请码生成中...',
-                  style: TextStyle(color: Colors.grey),
-                ),
-                const SizedBox(height: 8),
-                ElevatedButton.icon(
-                  onPressed: () async {
-                    await meetingProvider.createInvitation();
-                    if (mounted && context.mounted) {
-                      Navigator.of(context).pop();
-                      _showMeetingInfo(context, meetingProvider);
-                    }
-                  },
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('生成邀请码'),
-                ),
-              ],
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 8),
-              Text(
-                '提示：将邀请码分享给其他人，他们只需要输入邀请码即可加入会议。',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          if (invitation != null)
-            TextButton.icon(
-              icon: const Icon(Icons.share),
-              label: const Text('分享'),
-              onPressed: () => _shareInvitation(invitation.inviteCode),
-            ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建信息行（带复制功能）
-  Widget _buildInfoRow(BuildContext context, {required String label, required String value, required IconData icon, String? helpText}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 18, color: Colors.grey[700]),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.grey[700],
-              ),
-            ),
-            if (helpText != null) ...[
-              const SizedBox(width: 8),
-              // Tooltip 导致 ticker 冲突，暂时移除，直接显示图标
-              Icon(Icons.help_outline, size: 14, color: Colors.grey[500]),
-            ],
-          ],
-        ),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.grey[100],
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.grey[300]!),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: SelectableText(
-                  value,
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                icon: const Icon(Icons.copy, size: 20),
-                // 移除 tooltip 避免 ticker 冲突
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: value));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('已复制 $label'),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  // _buildSendStatusIcon, _showMeetingInfo, _buildInfoRow 方法已移至 meeting/meeting_info_dialog.dart 组件
 
   String _formatDateTime(DateTime dateTime) {
-    return '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')} '
-        '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
+    return MeetingScreenUtils.formatDateTime(dateTime);
   }
   
   /// 判断参与者是否在线（通过WebSocket连接状态）
@@ -1978,300 +1584,6 @@ class _MeetingScreenState extends State<MeetingScreen> {
     }
   }
 
-  /// 构建参与者列表区域
-  Widget _buildParticipantsArea(MeetingProvider meetingProvider) {
-    final participants = meetingProvider.participants;
-
-    return Container(
-      color: Colors.grey[100],
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: Colors.blue,
-            child: Row(
-              children: [
-                const Icon(Icons.people, color: Colors.white),
-                const SizedBox(width: 8),
-                Text(
-                  '参与者 (${participants.length})',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: participants.isEmpty
-                ? const Center(
-                    child: Text(
-                      '暂无参与者',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(8),
-                    itemCount: participants.length,
-                    itemBuilder: (context, index) {
-                      final participant = participants[index];
-                      final isSpeaking = _currentSpeakerId == participant.userId;
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        color: isSpeaking ? Colors.green[50] : null, // 说话时高亮显示
-                        elevation: isSpeaking ? 4 : 1, // 说话时增加阴影
-                        child: ListTile(
-                          leading: AvatarWidget(
-                            avatarUrl: participant.avatarUrl,
-                            nickname: participant.nickname,
-                            username: participant.username,
-                            userId: participant.userId,
-                            radius: 20,
-                            showOnlineStatus: true,
-                            isOnline: participant.isOnline,
-                          ),
-                          title: Row(
-                            children: [
-                              // 说话指示器
-                              if (isSpeaking) ...[
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  margin: const EdgeInsets.only(right: 8),
-                                  decoration: const BoxDecoration(
-                                    color: Colors.green,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const SizedBox(),
-                                ),
-                              ],
-                              Flexible(
-                                child: Text(
-                                  participant.nickname.isNotEmpty
-                                      ? participant.nickname
-                                      : participant.username.isNotEmpty
-                                          ? participant.username
-                                          : '用户 ${participant.userId}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: isSpeaking ? Colors.green[700] : null,
-                                  ),
-                                ),
-                              ),
-                              if (participant.isHost) ...[
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: const Text(
-                                    '主持人',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          subtitle: Text(
-                            participant.username.isNotEmpty
-                                ? '@${participant.username}'
-                                : '用户ID: ${participant.userId}',
-                            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // 信号强度显示（自己可见，主持人可见全部）
-                              Builder(
-                                builder: (context) {
-                                  final authProvider = Provider.of<AuthProvider>(context, listen: false);
-                                  final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-                                  final currentUserId = authProvider.currentUser?.id;
-                                  // 使用meetingProvider中的会议信息（可能已更新）或widget中的会议信息
-                                  final currentHostUserId = meetingProvider.currentMeeting?.hostUserId ?? widget.meeting.hostUserId;
-                                  final isHost = currentHostUserId == currentUserId;
-                                  final isSelf = participant.userId == currentUserId;
-                                  
-                                  // 自己可见自己的信号强度，主持人可见所有人的信号强度
-                                  if (isSelf || isHost) {
-                                    return Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: SignalStrengthWidget(
-                                        signalStrength: participant.signalStrength,
-                                        size: 16,
-                                      ),
-                                    );
-                                  }
-                                  return const SizedBox.shrink();
-                                },
-                              ),
-                              // 麦克风状态图标
-                              Icon(
-                                participant.isMuted ? Icons.mic_off : Icons.mic,
-                                size: 16,
-                                color: participant.isMuted ? Colors.red : Colors.green,
-                              ),
-                              const SizedBox(width: 8),
-                              // 主持人可以控制其他人的麦克风和移除参会者
-                              Builder(
-                                builder: (context) {
-                                  final authProvider = Provider.of<AuthProvider>(context, listen: false);
-                                  final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-                                  final currentUserId = authProvider.currentUser?.id;
-                                  // 使用meetingProvider中的会议信息（可能已更新）或widget中的会议信息
-                                  final currentHostUserId = meetingProvider.currentMeeting?.hostUserId ?? widget.meeting.hostUserId;
-                                  final isCurrentHost = currentHostUserId == currentUserId;
-                                  
-                                  if (isCurrentHost && !participant.isHost) {
-                                    return Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          icon: Icon(
-                                            participant.isMuted ? Icons.volume_up : Icons.volume_off,
-                                            size: 18,
-                                            color: participant.isMuted ? Colors.green : Colors.orange,
-                                          ),
-                                          onPressed: () async {
-                                            final success = await meetingProvider.controlParticipantMute(
-                                              participant.userId,
-                                              !participant.isMuted,
-                                            );
-                                            if (mounted && context.mounted) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(success
-                                                      ? (participant.isMuted ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话' : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}')
-                                                      : '操作失败'),
-                                                  duration: const Duration(seconds: 2),
-                                                  backgroundColor: success ? Colors.green : Colors.red,
-                                                ),
-                                              );
-                                            }
-                                          },
-                                          tooltip: participant.isMuted ? '允许说话' : '禁言',
-                                        ),
-                                        // 转交主持人按钮
-                                        IconButton(
-                                          icon: const Icon(
-                                            Icons.swap_horiz,
-                                            size: 18,
-                                            color: Colors.blue,
-                                          ),
-                                          onPressed: () async {
-                                            // 确认对话框
-                                            final confirmed = await showDialog<bool>(
-                                              context: context,
-                                              builder: (dialogContext) => AlertDialog(
-                                                title: const Text('转交主持人'),
-                                                content: Text('确定要将主持人身份转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 吗？\n\n转交后，您将失去主持人权限。'),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                                                    child: const Text('取消'),
-                                                  ),
-                                                  TextButton(
-                                                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                                                    style: TextButton.styleFrom(
-                                                      foregroundColor: Colors.blue,
-                                                    ),
-                                                    child: const Text('确认转交'),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                            if (confirmed == true && mounted && context.mounted) {
-                                              final success = await meetingProvider.transferHost(participant.userId);
-                                              if (mounted && context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(success
-                                                        ? '主持人身份已转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}'
-                                                        : '转交失败'),
-                                                    duration: const Duration(seconds: 3),
-                                                    backgroundColor: success ? Colors.green : Colors.red,
-                                                  ),
-                                                );
-                                              }
-                                            }
-                                          },
-                                          tooltip: '转交主持人',
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(
-                                            Icons.person_remove,
-                                            size: 18,
-                                            color: Colors.red,
-                                          ),
-                                          onPressed: () async {
-                                            // 确认对话框
-                                            final confirmed = await showDialog<bool>(
-                                              context: context,
-                                              builder: (dialogContext) => AlertDialog(
-                                                title: const Text('确认移除'),
-                                                content: Text('确定要移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 吗？'),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                                                    child: const Text('取消'),
-                                                  ),
-                                                  TextButton(
-                                                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                                                    style: TextButton.styleFrom(
-                                                      foregroundColor: Colors.red,
-                                                    ),
-                                                    child: const Text('移除'),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                            
-                                            if (confirmed == true && mounted) {
-                                              final success = await meetingProvider.removeParticipant(participant.userId);
-                                              if (mounted && context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(success
-                                                        ? '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}'
-                                                        : meetingProvider.error ?? '移除失败'),
-                                                    duration: const Duration(seconds: 2),
-                                                    backgroundColor: success ? Colors.green : Colors.red,
-                                                  ),
-                                                );
-                                              }
-                                            }
-                                          },
-                                          tooltip: '移除参会者',
-                                        ),
-                                      ],
-                                    );
-                                  }
-                                  return const SizedBox.shrink();
-                                },
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _formatTime(participant.joinedAt),
-                                style: TextStyle(fontSize: 10, color: Colors.grey[600]),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
+  // _buildParticipantsArea 方法已移至 meeting/participants_area.dart 组件
 }
 
