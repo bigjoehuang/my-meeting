@@ -120,6 +120,7 @@ class Participant {
   final bool isMuted; // 麦克风状态
   final bool isMutedByHost; // 是否被主持人禁言
   final bool isOnline; // 在线状态
+  final int? signalStrength; // 网络信号强度 (0-4, 0=无信号, 4=优秀)
 
   Participant({
     required this.userId,
@@ -131,6 +132,7 @@ class Participant {
     this.isMuted = false, // 默认未静音
     this.isMutedByHost = false, // 默认未被主持人禁言
     this.isOnline = true, // 默认在线
+    this.signalStrength, // 默认无信号强度信息
   });
 
   factory Participant.fromJson(Map<String, dynamic> json) {
@@ -145,6 +147,7 @@ class Participant {
       isMuted: json['is_muted'] as bool? ?? false, // 麦克风状态
       isMutedByHost: json['is_muted_by_host'] as bool? ?? false, // 是否被主持人禁言
       isOnline: json['is_online'] as bool? ?? true, // 在线状态
+      signalStrength: json['signal_strength'] as int?, // 信号强度
     );
   }
   
@@ -156,6 +159,7 @@ class Participant {
     bool? isMuted,
     bool? isMutedByHost,
     bool? isOnline,
+    int? signalStrength,
   }) {
     return Participant(
       userId: userId,
@@ -167,6 +171,7 @@ class Participant {
       isMuted: isMuted ?? this.isMuted,
       isMutedByHost: isMutedByHost ?? this.isMutedByHost,
       isOnline: isOnline ?? this.isOnline,
+      signalStrength: signalStrength ?? this.signalStrength,
     );
   }
 }

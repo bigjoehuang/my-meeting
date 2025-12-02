@@ -18,6 +18,8 @@ type ConnectionQuality struct {
 	Jitter int64
 	// Available bandwidth in bps (estimated)
 	AvailableBandwidth int64
+	// Signal strength (0-4, where 0=no signal, 4=excellent)
+	SignalStrength int
 	// Timestamp of the measurement
 	Timestamp time.Time
 }
@@ -146,12 +148,68 @@ func (qm *QualityMonitor) collectQuality() *ConnectionQuality {
 	}
 
 
+	// 计算信号强度 (0-4)
+	// 基于丢包率、RTT和抖动综合评估
+	signalStrength := calculateSignalStrength(packetLossRate, rtt, jitter)
+
 	return &ConnectionQuality{
 		PacketLossRate:     packetLossRate,
 		RTT:                rtt,
 		Jitter:             jitter,
 		AvailableBandwidth: availableBandwidth,
+		SignalStrength:     signalStrength,
 		Timestamp:          time.Now(),
 	}
+}
+
+// calculateSignalStrength 根据网络质量指标计算信号强度
+// 返回 0-4 的整数，其中：
+// 0 = 无信号/很差
+// 1 = 差
+// 2 = 一般
+// 3 = 良好
+// 4 = 优秀
+func calculateSignalStrength(packetLossRate float64, rtt int64, jitter int64) int {
+	score := 4.0 // 初始分数为4（优秀）
+
+	// 丢包率影响（0-10%为优秀，10-20%为良好，20-30%为一般，>30%为差）
+	if packetLossRate > 0.30 {
+		score -= 3.0 // 丢包率>30%，严重扣分
+	} else if packetLossRate > 0.20 {
+		score -= 2.0 // 丢包率20-30%，扣2分
+	} else if packetLossRate > 0.10 {
+		score -= 1.0 // 丢包率10-20%，扣1分
+	} else if packetLossRate > 0.05 {
+		score -= 0.5 // 丢包率5-10%，轻微扣分
+	}
+
+	// RTT影响（<50ms为优秀，50-100ms为良好，100-200ms为一般，>200ms为差）
+	if rtt > 300 {
+		score -= 2.0 // RTT>300ms，严重扣分
+	} else if rtt > 200 {
+		score -= 1.5 // RTT 200-300ms，扣1.5分
+	} else if rtt > 100 {
+		score -= 1.0 // RTT 100-200ms，扣1分
+	} else if rtt > 50 {
+		score -= 0.5 // RTT 50-100ms，轻微扣分
+	}
+
+	// 抖动影响（<20ms为优秀，20-50ms为良好，50-100ms为一般，>100ms为差）
+	if jitter > 100 {
+		score -= 1.5 // 抖动>100ms，严重扣分
+	} else if jitter > 50 {
+		score -= 1.0 // 抖动50-100ms，扣1分
+	} else if jitter > 20 {
+		score -= 0.5 // 抖动20-50ms，轻微扣分
+	}
+
+	// 确保分数在0-4范围内
+	if score < 0 {
+		score = 0
+	} else if score > 4 {
+		score = 4
+	}
+
+	return int(score)
 }
 

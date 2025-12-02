@@ -370,6 +370,18 @@ class MeetingProvider with ChangeNotifier {
     }
   }
 
+  /// 更新参与者的信号强度（通过 WebSocket 消息）
+  void updateParticipantSignalStrength(int userId, int signalStrength) {
+    final index = _participants.indexWhere((p) => p.userId == userId);
+    if (index != -1) {
+      final participant = _participants[index];
+      _participants[index] = participant.copyWith(
+        signalStrength: signalStrength,
+      );
+      notifyListeners();
+    }
+  }
+
   /// 通过 WebSocket 消息添加参与者（实时更新）
   void addParticipantFromWebSocket({
     required int userId,

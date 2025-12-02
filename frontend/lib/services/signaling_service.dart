@@ -22,6 +22,7 @@ enum SignalingMessageType {
   ping, // 心跳ping
   pong, // 心跳pong
   ack, // 消息确认
+  signalStrength, // 信号强度
   unknown,
 }
 
@@ -89,6 +90,9 @@ class SignalingMessage {
         break;
       case 'ack':
         type = SignalingMessageType.ack;
+        break;
+      case 'signal_strength':
+        type = SignalingMessageType.signalStrength;
         break;
       default:
         type = SignalingMessageType.unknown;

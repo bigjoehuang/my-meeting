@@ -12,6 +12,7 @@ import '../services/network_service.dart';
 import '../models/message.dart';
 import '../widgets/avatar_widget.dart';
 import '../widgets/emoji_picker_widget.dart';
+import '../widgets/signal_strength_widget.dart';
 
 /// 等待界面（独立的 Widget，避免频繁重建）
 class _WaitingView extends StatelessWidget {
@@ -554,6 +555,19 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   );
                 }
               }
+            }
+          }
+        }
+      } else if (message.type == SignalingMessageType.signalStrength) {
+        // 处理信号强度更新
+        if (mounted) {
+          final userIdStr = message.data['user_id'] as String?;
+          final signalStrength = message.data['signal_strength'] as int?;
+          if (userIdStr != null && signalStrength != null) {
+            final userId = int.tryParse(userIdStr);
+            if (userId != null) {
+              final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+              meetingProvider.updateParticipantSignalStrength(userId, signalStrength);
             }
           }
         }
@@ -2016,6 +2030,27 @@ class _MeetingScreenState extends State<MeetingScreen> {
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              // 信号强度显示（自己可见，主持人可见全部）
+                              Builder(
+                                builder: (context) {
+                                  final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                                  final currentUserId = authProvider.currentUser?.id;
+                                  final isHost = widget.meeting.hostUserId == currentUserId;
+                                  final isSelf = participant.userId == currentUserId;
+                                  
+                                  // 自己可见自己的信号强度，主持人可见所有人的信号强度
+                                  if (isSelf || isHost) {
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: SignalStrengthWidget(
+                                        signalStrength: participant.signalStrength,
+                                        size: 16,
+                                      ),
+                                    );
+                                  }
+                                  return const SizedBox.shrink();
+                                },
+                              ),
                               // 麦克风状态图标
                               Icon(
                                 participant.isMuted ? Icons.mic_off : Icons.mic,

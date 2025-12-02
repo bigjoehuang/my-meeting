@@ -313,6 +313,24 @@ func (c *Client) handleOffer(message *Message) {
 					monitor.SetOnQualityChange(func(quality *sfu.ConnectionQuality) {
 						// 根据质量调整码率（自适应）
 						adjustBitrateBasedOnQuality(c.peer, quality, cfg)
+						
+						// 发送信号强度给客户端
+						// 1. 发送给自己的信号强度
+						signalMsg := &Message{
+							Type:      "signal_strength",
+							From:      "server",
+							To:        c.UserIDStr,
+							MeetingID: c.MeetingID,
+							Data: map[string]interface{}{
+								"user_id":        c.UserIDStr,
+								"signal_strength": quality.SignalStrength,
+							},
+						}
+						c.SendMessage(signalMsg)
+						
+						// 2. 发送给主持人（如果当前用户不是主持人）
+						// 主持人可以看到所有参与者的信号强度
+						c.sendSignalStrengthToHost(quality.SignalStrength)
 					})
 					monitor.Start(5 * time.Second) // 每5秒监控一次
 					c.peer.SetQualityMonitor(monitor)
@@ -439,6 +457,41 @@ func (c *Client) SendMessage(message *Message) {
 	case c.send <- message:
 	default:
 		close(c.send)
+	}
+}
+
+// sendSignalStrengthToHost 将信号强度信息发送给主持人
+// 主持人可以看到所有参与者的信号强度
+func (c *Client) sendSignalStrengthToHost(signalStrength int) {
+	// 获取会议信息以找到主持人
+	meeting, err := c.hub.meetingService.GetMeetingByMeetingID(c.MeetingID)
+	if err != nil || meeting == nil {
+		return
+	}
+	
+	// 如果当前用户就是主持人，不需要发送（主持人会收到自己的信号强度）
+	if meeting.HostUserID == c.UserID {
+		return
+	}
+	
+	// 找到主持人客户端
+	clients := c.hub.GetMeetingClients(c.MeetingID)
+	for _, client := range clients {
+		if client.UserID == meeting.HostUserID {
+			// 发送信号强度给主持人
+			signalMsg := &Message{
+				Type:      "signal_strength",
+				From:      "server",
+				To:        client.UserIDStr,
+				MeetingID: c.MeetingID,
+				Data: map[string]interface{}{
+					"user_id":        c.UserIDStr,
+					"signal_strength": signalStrength,
+				},
+			}
+			client.SendMessage(signalMsg)
+			break
+		}
 	}
 }
 
