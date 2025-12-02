@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:io';
 import '../providers/auth_provider.dart';
+import '../models/user.dart';
 import 'home_screen.dart';
 
 /// 注册界面
@@ -20,6 +23,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  String? _selectedAvatar; // 选中的头像（系统头像emoji或上传的图片路径）
+  File? _uploadedImage; // 上传的图片文件
+  final ImagePicker _imagePicker = ImagePicker();
 
   @override
   void dispose() {
@@ -37,6 +43,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    
+    // 确定头像URL：优先使用上传的图片，其次使用选中的系统头像
+    String? avatarUrl;
+    if (_uploadedImage != null) {
+      // TODO: 上传图片到服务器并获取URL
+      // 目前先使用系统头像作为占位
+      avatarUrl = _selectedAvatar ?? SystemAvatars.getRandomAvatar();
+    } else {
+      avatarUrl = _selectedAvatar ?? SystemAvatars.getRandomAvatar();
+    }
+    
     final success = await authProvider.register(
       _usernameController.text.trim(),
       _emailController.text.trim(),
@@ -44,6 +61,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _nicknameController.text.trim().isEmpty
           ? _usernameController.text.trim()
           : _nicknameController.text.trim(),
+      avatarUrl: avatarUrl,
     );
 
     if (success && mounted && context.mounted) {
@@ -92,7 +110,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
+                  // 头像选择区域
+                  _buildAvatarSelector(),
+                  const SizedBox(height: 24),
                   TextFormField(
                     controller: _usernameController,
                     decoration: const InputDecoration(
@@ -224,6 +245,171 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       ),
     );
+  }
+  
+  /// 构建头像选择器
+  Widget _buildAvatarSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '选择头像',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            // 当前选中的头像预览
+            GestureDetector(
+              onTap: _showAvatarSelectionDialog,
+              child: Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.blue, width: 2),
+                  borderRadius: BorderRadius.circular(40),
+                ),
+                child: _uploadedImage != null
+                    ? ClipOval(
+                        child: Image.file(
+                          _uploadedImage!,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    : _selectedAvatar != null
+                        ? Container(
+                            decoration: BoxDecoration(
+                              color: Colors.blue[100],
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: Text(
+                                _selectedAvatar!,
+                                style: const TextStyle(fontSize: 40),
+                              ),
+                            ),
+                          )
+                        : Container(
+                            decoration: BoxDecoration(
+                              color: Colors.grey[300],
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.person, size: 40),
+                          ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: _showAvatarSelectionDialog,
+                    icon: const Icon(Icons.photo_library),
+                    label: const Text('选择头像'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _pickImageFromGallery,
+                    icon: const Icon(Icons.upload_file),
+                    label: const Text('上传图片'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+  
+  /// 显示头像选择对话框
+  void _showAvatarSelectionDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('选择系统头像'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: GridView.builder(
+            shrinkWrap: true,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+            ),
+            itemCount: SystemAvatars.avatars.length,
+            itemBuilder: (context, index) {
+              final avatar = SystemAvatars.avatars[index];
+              return GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _selectedAvatar = avatar;
+                    _uploadedImage = null; // 选择系统头像时清除上传的图片
+                  });
+                  Navigator.of(context).pop();
+                },
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.blue[100],
+                    borderRadius: BorderRadius.circular(8),
+                    border: _selectedAvatar == avatar
+                        ? Border.all(color: Colors.blue, width: 2)
+                        : null,
+                  ),
+                  child: Center(
+                    child: Text(
+                      avatar,
+                      style: const TextStyle(fontSize: 32),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+  }
+  
+  /// 从相册选择图片
+  Future<void> _pickImageFromGallery() async {
+    try {
+      final XFile? image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 200,
+        maxHeight: 200,
+        imageQuality: 80,
+      );
+      
+      if (image != null) {
+        setState(() {
+          _uploadedImage = File(image.path);
+          _selectedAvatar = null; // 上传图片时清除系统头像选择
+        });
+      }
+    } catch (e) {
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('选择图片失败: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }
 

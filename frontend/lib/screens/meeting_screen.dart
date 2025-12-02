@@ -147,6 +147,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
   bool _isScrolledToBottom = true; // 是否滚动到底部
   bool _showChat = false;
   bool _showParticipants = false;
+  bool _showEmojiPicker = false; // 是否显示表情选择器
   int? _lastBuildTime; // 用于限制 build 日志频率
   int _unreadMessageCount = 0; // 未读消息数量
   StreamSubscription<MediaStream?>? _localStreamSubscription;
@@ -1379,20 +1380,12 @@ class _MeetingScreenState extends State<MeetingScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        CircleAvatar(
+                        AvatarWidget(
+                          avatarUrl: authProvider.currentUser?.avatarUrl,
+                          nickname: authProvider.currentUser?.nickname,
+                          username: authProvider.currentUser?.username,
+                          userId: authProvider.currentUser?.id,
                           radius: 16,
-                          backgroundColor: Colors.green[600],
-                          child: Text(
-                            authProvider.currentUser?.nickname.isNotEmpty == true
-                                ? authProvider.currentUser!.nickname[0].toUpperCase()
-                                : authProvider.currentUser?.username.isNotEmpty == true
-                                    ? authProvider.currentUser!.username[0].toUpperCase()
-                                    : '我',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                            ),
-                          ),
                         ),
                       ],
                     ),
@@ -1404,16 +1397,12 @@ class _MeetingScreenState extends State<MeetingScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CircleAvatar(
+                        AvatarWidget(
+                          avatarUrl: null, // TODO: 从消息中获取发送者头像
+                          nickname: null,
+                          username: null,
+                          userId: message.senderUserId,
                           radius: 16,
-                          backgroundColor: Colors.blue,
-                          child: Text(
-                            message.senderUserId.toString(),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                            ),
-                          ),
                         ),
                         const SizedBox(width: 8),
                         Flexible(
@@ -1461,6 +1450,25 @@ class _MeetingScreenState extends State<MeetingScreen> {
               },
             ),
           ),
+          // 表情选择器
+          if (_showEmojiPicker)
+            EmojiPickerWidget(
+              onEmojiSelected: (emoji) {
+                final text = _messageController.text;
+                final selection = _messageController.selection;
+                final newText = text.replaceRange(
+                  selection.start,
+                  selection.end,
+                  emoji,
+                );
+                _messageController.value = TextEditingValue(
+                  text: newText,
+                  selection: TextSelection.collapsed(
+                    offset: selection.start + emoji.length,
+                  ),
+                );
+              },
+            ),
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
@@ -1475,6 +1483,18 @@ class _MeetingScreenState extends State<MeetingScreen> {
             ),
             child: Row(
               children: [
+                IconButton(
+                  icon: Icon(
+                    _showEmojiPicker ? Icons.keyboard : Icons.emoji_emotions,
+                    color: _showEmojiPicker ? Colors.blue : Colors.grey,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _showEmojiPicker = !_showEmojiPicker;
+                    });
+                  },
+                  tooltip: _showEmojiPicker ? '隐藏表情' : '显示表情',
+                ),
                 Expanded(
                   child: TextField(
                     controller: _messageController,
@@ -1886,36 +1906,14 @@ class _MeetingScreenState extends State<MeetingScreen> {
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
-                          leading: Stack(
-                            children: [
-                              CircleAvatar(
-                                backgroundColor: Colors.blue,
-                                child: Text(
-                                  participant.nickname.isNotEmpty
-                                      ? participant.nickname[0].toUpperCase()
-                                      : participant.username.isNotEmpty
-                                          ? participant.username[0].toUpperCase()
-                                          : '?',
-                                  style: const TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              // 在线状态指示器
-                              Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: Container(
-                                  width: 12,
-                                  height: 12,
-                                  decoration: BoxDecoration(
-                                    color: _isParticipantOnline(participant.userId, meetingProvider)
-                                        ? Colors.green
-                                        : Colors.grey,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: Colors.white, width: 2),
-                                  ),
-                                ),
-                              ),
-                            ],
+                          leading: AvatarWidget(
+                            avatarUrl: participant.avatarUrl,
+                            nickname: participant.nickname,
+                            username: participant.username,
+                            userId: participant.userId,
+                            radius: 20,
+                            showOnlineStatus: true,
+                            isOnline: participant.isOnline,
                           ),
                           title: Row(
                             children: [

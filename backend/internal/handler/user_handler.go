@@ -28,6 +28,7 @@ type RegisterRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required,min=6"`
 	Nickname string `json:"nickname"`
+	AvatarURL string `json:"avatar_url"` // 头像URL（系统头像emoji或上传的头像URL）
 }
 
 // LoginRequest represents user login request
@@ -38,10 +39,11 @@ type LoginRequest struct {
 
 // UserResponse represents simple user response
 type UserResponse struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
-	Email    string `json:"email"`
-	Nickname string `json:"nickname"`
+	ID        int64  `json:"id"`
+	Username  string `json:"username"`
+	Email     string `json:"email"`
+	Nickname  string `json:"nickname"`
+	AvatarURL string `json:"avatar_url,omitempty"`
 }
 
 // Register handles user registration
@@ -52,17 +54,18 @@ func (h *UserHandler) Register(c *gin.Context) {
 		return
 	}
 
-	user, err := h.userService.RegisterUser(req.Username, req.Email, req.Password, req.Nickname)
+	user, err := h.userService.RegisterUser(req.Username, req.Email, req.Password, req.Nickname, req.AvatarURL)
 	if err != nil {
 		middleware.ErrorResponseJSON(c, http.StatusBadRequest, "Registration failed", err)
 		return
 	}
 
 	middleware.SuccessResponse(c, http.StatusCreated, "User registered successfully", UserResponse{
-		ID:       user.ID,
-		Username: user.Username,
-		Email:    user.Email,
-		Nickname: user.Nickname,
+		ID:        user.ID,
+		Username:  user.Username,
+		Email:     user.Email,
+		Nickname:  user.Nickname,
+		AvatarURL: user.AvatarURL,
 	})
 }
 
@@ -104,6 +107,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 		"username":   user.Username,
 		"email":      user.Email,
 		"nickname":   user.Nickname,
+		"avatar_url": user.AvatarURL,
 		"token":      token,
 		"expires_at": expiresAt.Format(time.RFC3339),
 	})
@@ -123,9 +127,10 @@ func (h *UserHandler) GetUserProfile(c *gin.Context) {
 	}
 
 	middleware.SuccessResponse(c, http.StatusOK, "success", UserResponse{
-		ID:       user.ID,
-		Username: user.Username,
-		Email:    user.Email,
-		Nickname: user.Nickname,
+		ID:        user.ID,
+		Username:  user.Username,
+		Email:     user.Email,
+		Nickname:  user.Nickname,
+		AvatarURL: user.AvatarURL,
 	})
 }

@@ -45,6 +45,7 @@ class AuthProvider with ChangeNotifier {
         username: response.username,
         email: response.email,
         nickname: response.nickname,
+        avatarUrl: response.avatarUrl,
       );
 
       await _authService.saveLoginInfo(response.token, user);
@@ -62,7 +63,7 @@ class AuthProvider with ChangeNotifier {
   }
 
   /// 注册
-  Future<bool> register(String username, String email, String password, String nickname) async {
+  Future<bool> register(String username, String email, String password, String nickname, {String? avatarUrl}) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -74,6 +75,7 @@ class AuthProvider with ChangeNotifier {
           email: email,
           password: password,
           nickname: nickname,
+          avatarUrl: avatarUrl,
         ),
       );
 
@@ -87,6 +89,7 @@ class AuthProvider with ChangeNotifier {
         username: loginResponse.username,
         email: loginResponse.email,
         nickname: loginResponse.nickname,
+        avatarUrl: loginResponse.avatarUrl,
       );
 
       await _authService.saveLoginInfo(loginResponse.token, loggedInUser);

@@ -12,7 +12,7 @@ import (
 
 // UserService defines the interface for user business logic
 type UserService interface {
-	RegisterUser(username, email, password, nickname string) (*model.User, error)
+	RegisterUser(username, email, password, nickname, avatarURL string) (*model.User, error)
 	LoginUser(username, password string) (*model.User, error)
 	GetUserByID(id int64) (*model.User, error)
 	GetUserByUsername(username string) (*model.User, error)
@@ -34,7 +34,7 @@ func NewUserService(userRepo repository.UserRepository) UserService {
 }
 
 // RegisterUser creates a new user account
-func (s *userService) RegisterUser(username, email, password, nickname string) (*model.User, error) {
+func (s *userService) RegisterUser(username, email, password, nickname, avatarURL string) (*model.User, error) {
 	if err := validateUsername(username); err != nil {
 		return nil, err
 	}
@@ -68,6 +68,7 @@ func (s *userService) RegisterUser(username, email, password, nickname string) (
 		Email:        email,
 		PasswordHash: passwordHash,
 		Nickname:     nickname,
+		AvatarURL:    avatarURL,
 		IsActive:     true,
 	}
 
