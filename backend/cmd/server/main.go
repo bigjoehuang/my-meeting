@@ -6,6 +6,7 @@ import (
 	"meeting-app/internal/handler"
 	"meeting-app/internal/logger"
 	"meeting-app/internal/service"
+	"meeting-app/internal/sfu"
 
 	"github.com/gin-gonic/gin"
 )
@@ -31,15 +32,18 @@ func main() {
 	// Initialize database
 	database, err := app.InitDatabase()
 	if err != nil {
-		logger.Fatalf("Failed to initialize database: %v", err)
+		logger.Fatal("Failed to initialize database: ", err)
 	}
 	defer database.Close()
 
 	// Create Gin router
 	router := gin.Default()
 
+	// Create SFU instance
+	sfuInstance := sfu.NewSFU()
+
 	// Create service factory
-	services := service.NewServiceFactory(database)
+	services := service.NewServiceFactory(database, sfuInstance)
 
 	// Register API routes
 	handler.RegisterRoutes(router, services)
@@ -52,6 +56,6 @@ func main() {
 	}).Info("Server starting")
 	
 	if err := router.Run(":" + port); err != nil {
-		logger.Fatalf("Failed to start server: %v", err)
+		logger.Fatal("Failed to start server: ", err)
 	}
 }
