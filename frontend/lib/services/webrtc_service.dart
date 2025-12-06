@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'signaling_service.dart';
 import 'signaling/signaling_messages.dart';
+import '../utils/app_logger.dart';
 
 /// WebRTC 服务
 /// 管理 WebRTC 连接和媒体流
@@ -60,7 +61,7 @@ class WebRTCService {
   Future<void> initialize({bool forceReinitialize = false}) async {
     // 如果已有连接且不需要强制重新初始化，则跳过
     if (_peerConnection != null && !forceReinitialize) {
-      debugPrint('WebRTC连接已存在，跳过初始化');
+      AppLogger.webrtc('WebRTC连接已存在，跳过初始化');
       return;
     }
     
@@ -75,7 +76,7 @@ class WebRTCService {
           // 先关闭连接
           await _peerConnection!.close();
         } catch (e) {
-          debugPrint('关闭旧 PeerConnection 时出错: $e');
+          AppLogger.error('关闭旧 PeerConnection 时出错', error: e);
         }
         _peerConnection = null;
       }
@@ -84,7 +85,7 @@ class WebRTCService {
         try {
           await _localStream!.dispose();
         } catch (e) {
-          debugPrint('释放本地流时出错: $e');
+          AppLogger.error('释放本地流时出错', error: e);
         }
         _localStream = null;
       }
@@ -93,7 +94,7 @@ class WebRTCService {
         try {
           await stream.dispose();
         } catch (e) {
-          debugPrint('释放远程流时出错: $e');
+          AppLogger.error('释放远程流时出错', error: e);
         }
       }
       _remoteStreams.clear();
@@ -174,62 +175,97 @@ class WebRTCService {
   /// 获取用户媒体（只获取音频，不获取视频）
   Future<void> _getUserMedia() async {
     try {
-      // 配置详细的音频约束以提升音质
-      // 启用音频处理功能：回声消除、噪声抑制、自动增益控制
-      final constraints = <String, dynamic>{
-        'audio': {
-          'echoCancellation': true,      // 回声消除
-          'noiseSuppression': true,      // 噪声抑制
-          'autoGainControl': true,       // 自动增益控制
-          'sampleRate': 48000,           // 采样率 48kHz（高质量）
-          'channelCount': 1,             // 单声道（可改为2为立体声）
-          'latency': 0.01,               // 低延迟（10ms）
-          'sampleSize': 16,              // 16位采样
-        },
-        'video': false, // 不获取视频
-      };
+      // 先尝试使用简化的音频约束（Mac 上兼容性更好）
+      // 如果失败，再尝试详细的约束
+      Map<String, dynamic> constraints;
+      
+      // 在 Mac 上，先使用简单的约束
+      if (defaultTargetPlatform == TargetPlatform.macOS) {
+        constraints = <String, dynamic>{
+          'audio': true, // 使用简单的音频约束
+          'video': false,
+        };
+        AppLogger.audio('Mac 平台 - 使用简化音频约束', tag: '音频传输');
+      } else {
+        // 其他平台使用详细约束
+        constraints = <String, dynamic>{
+          'audio': {
+            'echoCancellation': true,
+            'noiseSuppression': true,
+            'autoGainControl': true,
+          },
+          'video': false,
+        };
+        AppLogger.audio('其他平台 - 使用详细音频约束', tag: '音频传输');
+      }
 
-      debugPrint('📤 [音频传输] 开始获取本地媒体流 - 音频约束: ${constraints['audio']}');
+      AppLogger.audio('开始获取本地媒体流 - 平台: $defaultTargetPlatform, 音频约束: ${constraints['audio']}', tag: '音频传输');
       
       _localStream = await navigator.mediaDevices.getUserMedia(constraints);
 
       if (_localStream == null) {
-        debugPrint('❌ [音频传输] 获取本地媒体流失败 - 流为null');
+        AppLogger.error('获取本地媒体流失败 - 流为null', tag: '音频传输');
         throw Exception('无法获取音频流：设备可能不可用或权限被拒绝');
       }
       
-      debugPrint('✅ [音频传输] 成功获取本地媒体流 - 流ID: ${_localStream!.id}');
+      AppLogger.success('成功获取本地媒体流 - 流ID: ${_localStream!.id}', tag: '音频传输');
 
-      // 将本地流添加到 PeerConnection
+      // 检查音频轨道
       final audioTracks = _localStream!.getAudioTracks();
       final videoTracks = _localStream!.getVideoTracks();
       
-      debugPrint('📤 [音频传输] 开始传输本地音频流 - 流ID: ${_localStream!.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}');
+      AppLogger.audio('流信息 - 流ID: ${_localStream!.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}', tag: '音频传输');
       
+      if (audioTracks.isEmpty) {
+        AppLogger.error('警告：音频流中没有音频轨道！', tag: '音频传输');
+        throw Exception('获取的音频流中没有音频轨道，可能是权限问题或设备问题');
+      }
+      
+      // 检查每个音频轨道的状态
+      for (var track in audioTracks) {
+        AppLogger.audio('音频轨道详情 - 轨道ID: ${track.id}, 标签: ${track.label}, 已启用: ${track.enabled}, 静音: ${track.muted}', tag: '音频传输');
+        
+        if (!track.enabled) {
+          AppLogger.warning('警告：音频轨道未启用！', tag: '音频传输');
+        }
+        if (track.muted == true) {
+          AppLogger.warning('警告：音频轨道被静音！', tag: '音频传输');
+        }
+      }
+      
+      // 将本地流添加到 PeerConnection
       _localStream!.getTracks().forEach((track) {
         _peerConnection!.addTrack(track, _localStream!);
         if (track.kind == 'audio') {
-          debugPrint('📤 [音频传输] 添加音频轨道到PeerConnection - 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}');
+          AppLogger.audio('添加音频轨道到PeerConnection - 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 静音: ${track.muted}', tag: '音频传输');
         }
       });
 
       // 延迟通知，避免频繁触发
       Future.delayed(const Duration(milliseconds: 100), () {
         _localStreamController.add(_localStream);
-        debugPrint('📤 [音频传输] 本地音频流已准备就绪 - 流ID: ${_localStream!.id}');
+        AppLogger.audio('本地音频流已准备就绪 - 流ID: ${_localStream!.id}, 音频轨道数: ${audioTracks.length}', tag: '音频传输');
       });
-    } catch (e) {
-      // 详细错误处理
+    } catch (e, stackTrace) {
+      // 详细错误处理和日志
+      AppLogger.error('获取媒体流异常', tag: '音频传输', error: e, stackTrace: stackTrace);
+      
       String errorMessage = '无法访问麦克风';
       
-      if (e.toString().contains('NotFoundError') || e.toString().contains('NotFound')) {
-        errorMessage = '未找到麦克风设备。\n请检查：\n1. 设备是否已连接\n2. 系统设置 > 隐私与安全性 > 麦克风 中是否已授权';
-      } else if (e.toString().contains('NotAllowedError') || e.toString().contains('Permission')) {
-        errorMessage = '权限被拒绝。\n请在系统设置 > 隐私与安全性 > 麦克风 中授权此应用';
-      } else if (e.toString().contains('NotReadableError')) {
-        errorMessage = '设备被其他应用占用。\n请关闭其他使用麦克风的应用后重试';
+      final errorString = e.toString();
+      if (errorString.contains('NotFoundError') || errorString.contains('NotFound')) {
+        errorMessage = '未找到麦克风设备。\n\n请检查：\n1. 麦克风设备是否已连接\n2. 系统设置 > 隐私与安全性 > 麦克风 中是否已授权此应用\n3. 应用是否在系统设置中被允许使用麦克风';
+      } else if (errorString.contains('NotAllowedError') || errorString.contains('Permission') || errorString.contains('denied')) {
+        errorMessage = '麦克风权限被拒绝。\n\n请按以下步骤操作：\n1. 打开"系统设置"\n2. 进入"隐私与安全性"\n3. 选择"麦克风"\n4. 找到并启用此应用的麦克风权限\n5. 重新启动应用';
+      } else if (errorString.contains('NotReadableError') || errorString.contains('NotReadable')) {
+        errorMessage = '麦克风设备被其他应用占用。\n\n请关闭其他使用麦克风的应用后重试';
+      } else if (errorString.contains('OverconstrainedError')) {
+        errorMessage = '音频约束无法满足。\n\n请检查麦克风设备是否支持所需的音频格式';
+      } else if (errorString.contains('没有音频轨道')) {
+        errorMessage = '获取的音频流中没有音频轨道。\n\n这可能是权限问题，请检查系统设置中的麦克风权限';
       }
       
+      AppLogger.error('最终错误消息: $errorMessage', tag: '音频传输');
       throw Exception('$errorMessage\n\n错误详情: $e');
     }
     
@@ -284,7 +320,7 @@ class WebRTCService {
 
     // 如果远程描述已设置，说明已经完成了一次连接，需要重新初始化
     if (_remoteDescriptionSet) {
-      debugPrint('检测到已存在的连接，重新初始化以创建新的 offer');
+      AppLogger.webrtc('检测到已存在的连接，重新初始化以创建新的 offer');
       await initialize(forceReinitialize: true);
     }
 
@@ -294,21 +330,65 @@ class WebRTCService {
 
       _signalingService.sendOffer(offer.sdp ?? '', offer.type ?? 'offer');
     } catch (e) {
-      debugPrint('创建 offer 失败: $e');
+      AppLogger.error('创建 offer 失败', error: e);
       rethrow;
     }
+  }
+
+  /// 清理 SDP 中重复的 mid 值
+  String _cleanDuplicateMids(String sdp) {
+    final lineEnding = sdp.contains('\r\n') ? '\r\n' : '\n';
+    final lines = sdp.split(lineEnding);
+    
+    final seenMids = <String>{};
+    final cleanedLines = <String>[];
+    int mediaSectionCount = 0;
+    
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      
+      // 检测媒体行（m=audio 或 m=video）
+      if (line.startsWith('m=')) {
+        mediaSectionCount++;
+        cleanedLines.add(line);
+        continue;
+      }
+      
+      // 检查是否是 mid 行
+      if (line.startsWith('a=mid:')) {
+        final midValue = line.substring(6).trim();
+        
+        // 如果这个 mid 已经见过，跳过（但保留第一个）
+        if (seenMids.contains(midValue)) {
+          AppLogger.warning('发现重复的 mid: $midValue，跳过此行（第 ${i + 1} 行）', tag: 'WebRTC');
+          // 跳过这个重复的 mid 行
+          continue;
+        }
+        
+        seenMids.add(midValue);
+        cleanedLines.add(line);
+        continue;
+      }
+      
+      // 其他行正常添加
+      cleanedLines.add(line);
+    }
+    
+    AppLogger.webrtc('SDP 清理结果 - 原始行数: ${lines.length}, 清理后行数: ${cleanedLines.length}, 媒体部分数: $mediaSectionCount, 唯一 mid 数: ${seenMids.length}');
+    
+    return cleanedLines.join(lineEnding);
   }
 
   /// 处理 answer
   Future<void> _handleAnswer(SignalingMessage message) async {
     if (_peerConnection == null) {
-      debugPrint('PeerConnection 不存在，忽略 answer');
+      AppLogger.error('PeerConnection 不存在，忽略 answer', tag: 'WebRTC');
       return;
     }
 
     // 检查远程描述是否已经设置，避免重复设置
     if (_remoteDescriptionSet) {
-      debugPrint('远程描述已设置，忽略重复的 answer');
+      AppLogger.warning('远程描述已设置，忽略重复的 answer', tag: 'WebRTC');
       return;
     }
 
@@ -316,32 +396,65 @@ class WebRTCService {
     final type = message.data['type'] as String;
 
     if (sdp.isEmpty) {
-      debugPrint('收到空的 SDP，忽略 answer');
+      AppLogger.error('收到空的 SDP，忽略 answer', tag: 'WebRTC');
       return;
+    }
+
+    // 记录 SDP 信息（用于调试）
+    AppLogger.response('收到 answer - SDP 长度: ${sdp.length}, 类型: $type', tag: 'WebRTC');
+    
+    // 检查 SDP 中是否有重复的 mid
+    final midPattern = RegExp(r'a=mid:(\S+)');
+    final midMatches = midPattern.allMatches(sdp);
+    final mids = midMatches.map((m) => m.group(1)).toList();
+    final uniqueMids = mids.toSet();
+    
+    AppLogger.debug('检测到的 mid 值: $mids', tag: 'WebRTC');
+    AppLogger.debug('唯一的 mid 值: ${uniqueMids.toList()}', tag: 'WebRTC');
+    
+    // 如果检测到重复的 mid，尝试修复
+    String cleanedSdp = sdp;
+    if (mids.length != uniqueMids.length) {
+      AppLogger.warning('检测到重复的 mid 值，尝试清理 SDP', tag: 'WebRTC');
+      cleanedSdp = _cleanDuplicateMids(sdp);
+      AppLogger.success('SDP 清理完成，新长度: ${cleanedSdp.length}', tag: 'WebRTC');
     }
 
     try {
       await _peerConnection!.setRemoteDescription(
-        RTCSessionDescription(sdp, type),
+        RTCSessionDescription(cleanedSdp, type),
       );
       _remoteDescriptionSet = true;
-      debugPrint('远程描述已设置，处理 ${_pendingCandidates.length} 个缓存的 candidates');
+      AppLogger.success('远程描述已设置成功，处理 ${_pendingCandidates.length} 个缓存的 candidates', tag: 'WebRTC');
       
       // 处理所有缓存的 candidates
       for (var candidate in _pendingCandidates) {
         try {
           await _peerConnection!.addCandidate(candidate);
+          AppLogger.success('添加缓存的 candidate 成功: ${candidate.candidate}', tag: 'WebRTC');
         } catch (e) {
-          debugPrint('添加缓存的 candidate 失败: $e');
+          AppLogger.error('添加缓存的 candidate 失败', tag: 'WebRTC', error: e);
         }
       }
       _pendingCandidates.clear();
-    } catch (e) {
-      debugPrint('设置远程描述失败: $e');
+      AppLogger.success('WebRTC 连接建立完成', tag: 'WebRTC');
+    } catch (e, stackTrace) {
+      AppLogger.error('设置远程描述失败', tag: 'WebRTC', error: e, stackTrace: stackTrace);
+      AppLogger.debug('SDP 内容（前 500 字符）: ${sdp.substring(0, sdp.length > 500 ? 500 : sdp.length)}', tag: 'WebRTC');
+      
       // 如果设置失败，重置状态，允许下次重试
       _remoteDescriptionSet = false;
-      // 不重新抛出异常，避免影响其他功能
-      // rethrow;
+      
+      // 如果是 SDP 格式错误，尝试清理并重新初始化
+      if (e.toString().contains('Duplicate') || e.toString().contains('mid')) {
+        AppLogger.warning('检测到 SDP 格式错误，尝试重新初始化连接', tag: 'WebRTC');
+        try {
+          await initialize(forceReinitialize: true);
+          AppLogger.success('连接已重新初始化，可以重新创建 offer', tag: 'WebRTC');
+        } catch (reinitError) {
+          AppLogger.error('重新初始化失败', tag: 'WebRTC', error: reinitError);
+        }
+      }
     }
   }
 
@@ -358,7 +471,7 @@ class WebRTCService {
     // 检查远程描述是否已设置
     // 如果未设置，将 candidate 缓存起来，等远程描述设置后再处理
     if (!_remoteDescriptionSet) {
-      debugPrint('远程描述尚未设置，缓存 candidate: $candidate');
+      AppLogger.webrtc('远程描述尚未设置，缓存 candidate: $candidate');
       _pendingCandidates.add(rtcCandidate);
       return;
     }
@@ -367,11 +480,11 @@ class WebRTCService {
     try {
       await _peerConnection!.addCandidate(rtcCandidate);
     } catch (e) {
-      debugPrint('添加 candidate 失败: $e');
+      AppLogger.error('添加 candidate 失败', error: e);
       // 如果添加失败，尝试缓存（可能是其他原因导致远程描述状态不一致）
       if (!_pendingCandidates.contains(rtcCandidate)) {
         _pendingCandidates.add(rtcCandidate);
-        debugPrint('添加 candidate 失败，已缓存: $candidate');
+        AppLogger.warning('添加 candidate 失败，已缓存: $candidate');
       }
     }
   }

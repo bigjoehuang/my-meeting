@@ -158,8 +158,26 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 初始化 WebRTC（只获取音频，不获取视频）
       try {
         await _webrtcService.initialize();
+        debugPrint('✅ [用户操作] WebRTC 初始化成功');
       } catch (e) {
-        debugPrint('警告: 获取音频流失败，但继续进入会议: $e');
+        final errorString = e.toString();
+        debugPrint('❌ [用户操作] WebRTC 初始化失败: $e');
+        
+        // 如果是权限相关的错误，需要显示给用户
+        if (errorString.contains('权限') || 
+            errorString.contains('Permission') || 
+            errorString.contains('NotAllowed') ||
+            errorString.contains('denied')) {
+          final errorMessage = ErrorHandler.getFriendlyMessage(e, '无法访问麦克风，请检查系统设置中的麦克风权限');
+          if (!_isDisposed) {
+            state = state.copyWith(error: errorMessage);
+          }
+          // 权限错误时，仍然继续进入会议（但无法说话）
+          debugPrint('⚠️ [用户操作] 麦克风权限问题，但继续进入会议');
+        } else {
+          // 其他错误也记录，但不阻止进入会议
+          debugPrint('⚠️ [用户操作] 获取音频流失败，但继续进入会议: $e');
+        }
       }
       
       // 等待媒体流获取完成
@@ -205,8 +223,26 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 初始化 WebRTC（只获取音频，不获取视频）
       try {
         await _webrtcService.initialize();
+        debugPrint('✅ [用户操作] WebRTC 初始化成功');
       } catch (e) {
-        debugPrint('警告: 获取音频流失败，但继续进入会议: $e');
+        final errorString = e.toString();
+        debugPrint('❌ [用户操作] WebRTC 初始化失败: $e');
+        
+        // 如果是权限相关的错误，需要显示给用户
+        if (errorString.contains('权限') || 
+            errorString.contains('Permission') || 
+            errorString.contains('NotAllowed') ||
+            errorString.contains('denied')) {
+          final errorMessage = ErrorHandler.getFriendlyMessage(e, '无法访问麦克风，请检查系统设置中的麦克风权限');
+          if (!_isDisposed) {
+            state = state.copyWith(error: errorMessage);
+          }
+          // 权限错误时，仍然继续进入会议（但无法说话）
+          debugPrint('⚠️ [用户操作] 麦克风权限问题，但继续进入会议');
+        } else {
+          // 其他错误也记录，但不阻止进入会议
+          debugPrint('⚠️ [用户操作] 获取音频流失败，但继续进入会议: $e');
+        }
       }
       
       // 等待媒体流获取完成
