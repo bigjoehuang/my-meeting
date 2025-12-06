@@ -131,7 +131,9 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
                   size: 80,
                   color: Colors.blue,
                 ),
+
                 const SizedBox(height: 32),
+
                 const Text(
                   '创建新会议',
                   style: TextStyle(
@@ -140,7 +142,9 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
                   ),
                   textAlign: TextAlign.center,
                 ),
+
                 const SizedBox(height: 32),
+
                 TextFormField(
                   controller: _titleController,
                   decoration: const InputDecoration(
@@ -155,7 +159,9 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
                     return null;
                   },
                 ),
+
                 const SizedBox(height: 16),
+
                 TextFormField(
                   controller: _descriptionController,
                   decoration: const InputDecoration(
@@ -165,7 +171,9 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
                   ),
                   maxLines: 3,
                 ),
+
                 const SizedBox(height: 16),
+
                 DropdownButtonFormField<int>(
                   value: _maxParticipants,
                   decoration: const InputDecoration(
@@ -187,7 +195,9 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
                     }
                   },
                 ),
+
                 const SizedBox(height: 32),
+
                 ElevatedButton(
                   onPressed: meetingProvider.isLoading ? null : _handleCreateMeeting,
                   style: ElevatedButton.styleFrom(

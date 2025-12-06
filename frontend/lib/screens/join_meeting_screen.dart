@@ -127,7 +127,9 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
                     size: 80,
                     color: Colors.blue,
                   ),
+
                   const SizedBox(height: 32),
+
                   const Text(
                     '加入会议',
                     style: TextStyle(
@@ -136,7 +138,9 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
                     ),
                     textAlign: TextAlign.center,
                   ),
+
                   const SizedBox(height: 32),
+
                   TextFormField(
                     controller: _inviteCodeController,
                     decoration: const InputDecoration(
@@ -152,7 +156,9 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
                       return null;
                     },
                   ),
+
                   const SizedBox(height: 32),
+
                   ElevatedButton(
                     onPressed: meetingProvider.isLoading ? null : _handleJoinMeeting,
                     style: ElevatedButton.styleFrom(

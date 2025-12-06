@@ -81,7 +81,9 @@ class HomeScreen extends StatelessWidget {
                     size: 80,
                     color: Colors.blue,
                   ),
+
                   const SizedBox(height: 24),
+
                   const Text(
                     '欢迎使用会议应用',
                     style: TextStyle(
@@ -89,7 +91,9 @@ class HomeScreen extends StatelessWidget {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+
                   const SizedBox(height: 32),
+
                   // 如果正在会议中，显示返回会议按钮
                   if (meetingProvider.isInMeeting && meetingProvider.currentMeeting != null) ...[
                     SizedBox(
@@ -116,8 +120,10 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 18),
                   ],
+
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
@@ -135,8 +141,9 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  
+
                   const SizedBox(height: 18),
+
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(

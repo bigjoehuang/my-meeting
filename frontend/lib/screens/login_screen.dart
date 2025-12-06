@@ -73,7 +73,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     size: 80,
                     color: Colors.blue,
                   ),
+
                   const SizedBox(height: 32),
+
                   const Text(
                     '会议应用',
                     style: TextStyle(
@@ -82,7 +84,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     textAlign: TextAlign.center,
                   ),
+
                   const SizedBox(height: 48),
+
                   TextFormField(
                     controller: _usernameController,
                     decoration: const InputDecoration(
@@ -97,7 +101,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       return null;
                     },
                   ),
+
                   const SizedBox(height: 16),
+
                   TextFormField(
                     controller: _passwordController,
                     decoration: InputDecoration(
@@ -123,7 +129,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       return null;
                     },
                   ),
+
                   const SizedBox(height: 24),
+
                   ElevatedButton(
                     onPressed: authProvider.isLoading ? null : _handleLogin,
                     style: ElevatedButton.styleFrom(
@@ -137,7 +145,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           )
                         : const Text('登录', style: TextStyle(fontSize: 16)),
                   ),
+
                   const SizedBox(height: 16),
+
                   TextButton(
                     onPressed: () {
                       Navigator.of(context).push(

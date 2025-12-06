@@ -101,7 +101,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     size: 80,
                     color: Colors.blue,
                   ),
+
                   const SizedBox(height: 32),
+
                   const Text(
                     '创建账号',
                     style: TextStyle(
@@ -110,10 +112,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     textAlign: TextAlign.center,
                   ),
+
                   const SizedBox(height: 24),
+
                   // 头像选择区域
                   _buildAvatarSelector(),
+
                   const SizedBox(height: 24),
+
                   TextFormField(
                     controller: _usernameController,
                     decoration: const InputDecoration(
@@ -131,7 +137,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       return null;
                     },
                   ),
+
                   const SizedBox(height: 16),
+
                   TextFormField(
                     controller: _emailController,
                     decoration: const InputDecoration(
@@ -150,7 +158,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       return null;
                     },
                   ),
+
                   const SizedBox(height: 16),
+
                   TextFormField(
                     controller: _nicknameController,
                     decoration: const InputDecoration(
@@ -159,7 +169,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       border: OutlineInputBorder(),
                     ),
                   ),
+
                   const SizedBox(height: 16),
+
                   TextFormField(
                     controller: _passwordController,
                     decoration: InputDecoration(
@@ -188,7 +200,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       return null;
                     },
                   ),
+
                   const SizedBox(height: 16),
+
                   TextFormField(
                     controller: _confirmPasswordController,
                     decoration: InputDecoration(
@@ -217,7 +231,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       return null;
                     },
                   ),
+
                   const SizedBox(height: 24),
+
                   ElevatedButton(
                     onPressed: authProvider.isLoading ? null : _handleRegister,
                     style: ElevatedButton.styleFrom(
@@ -231,7 +247,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           )
                         : const Text('注册', style: TextStyle(fontSize: 16)),
                   ),
+
                   const SizedBox(height: 16),
+
                   TextButton(
                     onPressed: () {
                       Navigator.of(context).pop();
