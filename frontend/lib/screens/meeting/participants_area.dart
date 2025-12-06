@@ -167,16 +167,35 @@ class _ParticipantsAreaState extends ConsumerState<ParticipantsArea> {
                                               color: participant.isMuted ? Colors.green : Colors.orange,
                                             ),
                                             onPressed: () async {
-                                              final success = await widget.meetingNotifier.controlParticipantMute(
-                                                participant.userId,
-                                                !participant.isMuted,
-                                              );
-                                              if (context.mounted) {
+                                              final participantName = participant.nickname.isNotEmpty
+                                                  ? participant.nickname
+                                                  : participant.username;
+                                              
+                                              // 显示确认对话框
+                                              final confirmed = participant.isMuted
+                                                  ? await ConfirmDialog.showUnmuteParticipant(
+                                                      context: context,
+                                                      participantName: participantName,
+                                                    )
+                                                  : await ConfirmDialog.showMuteParticipant(
+                                                      context: context,
+                                                      participantName: participantName,
+                                                    );
+                                              
+                                              if (!context.mounted) return;
+                                              
+                                              if (confirmed == true) {
+                                                final success = await widget.meetingNotifier.controlParticipantMute(
+                                                  participant.userId,
+                                                  !participant.isMuted,
+                                                );
+                                                if (!context.mounted) return;
+                                                
                                                 if (success) {
                                                   context.showSuccess(
                                                     participant.isMuted
-                                                        ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话'
-                                                        : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
+                                                        ? '已允许 $participantName 说话'
+                                                        : '已禁言 $participantName',
                                                   );
                                                 } else {
                                                   context.showError('操作失败');

@@ -109,6 +109,36 @@ class ConfirmDialog {
     );
   }
 
+  /// 显示禁言参与者确认对话框
+  static Future<bool> showMuteParticipant({
+    required BuildContext context,
+    required String participantName,
+  }) {
+    return show(
+      context: context,
+      title: '确认禁言',
+      content: '确定要禁言 $participantName 吗？\n\n禁言后，该参与者将无法说话。',
+      confirmText: '确认禁言',
+      cancelText: '取消',
+      isDangerous: false,
+    );
+  }
+
+  /// 显示解除禁言确认对话框
+  static Future<bool> showUnmuteParticipant({
+    required BuildContext context,
+    required String participantName,
+  }) {
+    return show(
+      context: context,
+      title: '确认解除禁言',
+      content: '确定要解除 $participantName 的禁言吗？\n\n解除后，该参与者可以正常说话。',
+      confirmText: '确认解除',
+      cancelText: '取消',
+      isDangerous: false,
+    );
+  }
+
   /// 显示离开当前会议确认对话框（用于创建/加入新会议时）
   static Future<bool> showLeaveCurrentMeeting({
     required BuildContext context,
