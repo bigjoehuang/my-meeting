@@ -16,6 +16,7 @@ import (
 	"meeting-app/internal/sfu"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 )
 
 func main() {
@@ -36,6 +37,10 @@ func main() {
 	// Set Gin mode from config
 	gin.SetMode(cfg.Server.Mode)
 
+	// 禁用 Gin 的默认日志输出，使用统一的 logrus logger
+	gin.DefaultWriter = logger.Logger.Writer()
+	gin.DefaultErrorWriter = logger.Logger.WriterLevel(logrus.ErrorLevel)
+
 	// Initialize database
 	database, err := app.InitDatabase()
 	if err != nil {
@@ -43,8 +48,10 @@ func main() {
 	}
 	defer database.Close()
 
-	// Create Gin router
-	router := gin.Default()
+	// Create Gin router with custom logger and recovery
+	// 使用 gin.New() 而不是 gin.Default()，避免重复的日志中间件
+	router := gin.New()
+	router.Use(gin.Recovery()) // 添加恢复中间件
 
 	// Create SFU instance
 	sfuInstance := sfu.NewSFU()
@@ -68,7 +75,7 @@ func main() {
 			"port": port,
 			"mode": cfg.Server.Mode,
 		}).Info("Server starting")
-		
+
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Fatal("Failed to start server: ", err)
 		}

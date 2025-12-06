@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"meeting-app/internal/config"
 	"meeting-app/internal/errors"
 	"meeting-app/internal/middleware"
 	"meeting-app/internal/service"
@@ -51,11 +52,21 @@ func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 		return
 	}
 
+	// 如果 MaxParticipants 为 0，使用配置的默认值
+	maxParticipants := req.MaxParticipants
+	if maxParticipants <= 0 {
+		cfg := config.GetConfig()
+		maxParticipants = cfg.Meeting.MaxParticipants
+		if maxParticipants <= 0 {
+			maxParticipants = 100 // 如果配置也为 0，使用硬编码默认值
+		}
+	}
+
 	meeting, err := h.meetingService.CreateMeeting(
 		req.Title,
 		req.Description,
 		userID,
-		req.MaxParticipants,
+		maxParticipants,
 		req.StartTime,
 	)
 	if err != nil {
@@ -315,6 +326,9 @@ func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
 		return
 	}
 
+	// 判断用户是否是主持人
+	isHost := meeting.HostUserID == userID
+
 	middleware.SuccessResponse(c, http.StatusOK, "success", gin.H{
 		"id":           meeting.ID,
 		"meeting_id":   meeting.MeetingID,
@@ -322,6 +336,7 @@ func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
 		"description":  meeting.Description,
 		"host_user_id": meeting.HostUserID,
 		"is_active":    meeting.IsActive,
+		"is_host":      isHost,
 	})
 }
 

@@ -10,6 +10,7 @@ class Meeting {
   final DateTime? endTime;
   final DateTime createdAt;
   final bool isActive; // 会议是否活跃
+  final bool? isHost; // 当前用户是否是主持人（从后端返回，可选）
 
   Meeting({
     required this.id,
@@ -22,6 +23,7 @@ class Meeting {
     this.endTime,
     required this.createdAt,
     this.isActive = true, // 默认为活跃
+    this.isHost, // 可选字段
   });
 
   factory Meeting.fromJson(Map<String, dynamic> json) {
@@ -42,6 +44,7 @@ class Meeting {
           ? DateTime.parse(json['created_at'] as String)
           : DateTime.now(), // 如果没有创建时间，使用当前时间
       isActive: json['is_active'] as bool? ?? true, // 默认为活跃
+      isHost: json['is_host'] as bool?, // 从后端返回，可选
     );
   }
 
@@ -57,6 +60,7 @@ class Meeting {
       'end_time': endTime?.toIso8601String(),
       'created_at': createdAt.toIso8601String(),
       'is_active': isActive,
+      if (isHost != null) 'is_host': isHost,
     };
   }
 }
@@ -64,22 +68,16 @@ class Meeting {
 /// 创建会议请求
 class CreateMeetingRequest {
   final String title;
-  final String description;
-  final int maxParticipants;
   final DateTime? startTime;
 
   CreateMeetingRequest({
     required this.title,
-    this.description = '',
-    this.maxParticipants = 100,
     this.startTime,
   });
 
   Map<String, dynamic> toJson() {
     return {
       'title': title,
-      'description': description,
-      'max_participants': maxParticipants,
       if (startTime != null) 'start_time': '${startTime!.toIso8601String()}Z',
     };
   }

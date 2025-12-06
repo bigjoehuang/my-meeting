@@ -21,9 +21,15 @@ func (c *Client) handleMessage(message *Message) {
 		c.handleCandidate(message)
 	case "mute":
 		// Update local mute status
-		if muted, ok := message.Data["muted"].(bool); ok {
+		muted, ok := message.Data["muted"].(bool)
+		if ok {
 			c.IsMuted = muted
 		}
+		byHost := false
+		if byHostVal, ok := message.Data["by_host"].(bool); ok {
+			byHost = byHostVal
+		}
+		
 		// 确保广播消息中包含 user_id 字段（前端需要）
 		if message.Data == nil {
 			message.Data = make(map[string]interface{})
@@ -31,8 +37,15 @@ func (c *Client) handleMessage(message *Message) {
 		if _, exists := message.Data["user_id"]; !exists {
 			message.Data["user_id"] = c.UserIDStr
 		}
+		
+		// 记录收到 mute 消息的日志
+		log.Printf("🎤 [收到麦克风状态] 用户ID: %s, 会议ID: %s, 静音状态: %v, 是否主持人操作: %v", 
+			c.UserIDStr, c.MeetingID, muted, byHost)
+		
 		// Broadcast status changes
 		c.hub.broadcast <- message
+		log.Printf("📤 [广播麦克风状态] 用户ID: %s, 会议ID: %s, 静音状态: %v, 已加入广播队列", 
+			c.UserIDStr, c.MeetingID, muted)
 	case "video":
 		// Update local video status
 		if videoOn, ok := message.Data["video_on"].(bool); ok {

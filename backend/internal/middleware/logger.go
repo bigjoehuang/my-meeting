@@ -5,8 +5,9 @@ import (
 	"io"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"meeting-app/internal/logger"
+
+	"github.com/gin-gonic/gin"
 )
 
 const (
@@ -99,6 +100,7 @@ func LoggerMiddleware() gin.HandlerFunc {
 
 		// Create structured log entry
 		fields := map[string]interface{}{
+			"component":   "gin",
 			"status_code": statusCode,
 			"method":      method,
 			"path":        path,
@@ -144,11 +146,11 @@ func LoggerMiddleware() gin.HandlerFunc {
 		if len(c.Errors) > 0 {
 			for _, err := range c.Errors {
 				logger.WithError(err).WithFields(map[string]interface{}{
-					"path": path,
-					"ip":   clientIP,
+					"component": "gin",
+					"path":      path,
+					"ip":        clientIP,
 				}).Error("Request error")
 			}
 		}
 	}
 }
-

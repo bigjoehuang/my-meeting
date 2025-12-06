@@ -3,14 +3,13 @@ package logger
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"gorm.io/gorm/logger"
 )
 
 // GormLogger 是 GORM 日志适配器
-// 使用标准输出直接打印 SQL，避免循环依赖
+// 使用统一的 logrus logger，确保与 GIN 日志格式一致
 type GormLogger struct {
 	level logger.LogLevel
 }
@@ -32,21 +31,30 @@ func (l *GormLogger) LogMode(level logger.LogLevel) logger.Interface {
 // Info 打印信息
 func (l *GormLogger) Info(ctx context.Context, msg string, data ...interface{}) {
 	if l.level >= logger.Info {
-		fmt.Printf("[GORM] [Info] %s %v\n", msg, data)
+		Logger.WithFields(map[string]interface{}{
+			"component": "gorm",
+			"data":      data,
+		}).Info(msg)
 	}
 }
 
 // Warn 打印警告
 func (l *GormLogger) Warn(ctx context.Context, msg string, data ...interface{}) {
 	if l.level >= logger.Warn {
-		fmt.Printf("[GORM] [Warn] %s %v\n", msg, data)
+		Logger.WithFields(map[string]interface{}{
+			"component": "gorm",
+			"data":      data,
+		}).Warn(msg)
 	}
 }
 
 // Error 打印错误
 func (l *GormLogger) Error(ctx context.Context, msg string, data ...interface{}) {
 	if l.level >= logger.Error {
-		fmt.Printf("[GORM] [Error] %s %v\n", msg, data)
+		Logger.WithFields(map[string]interface{}{
+			"component": "gorm",
+			"data":      data,
+		}).Error(msg)
 	}
 }
 
@@ -58,17 +66,28 @@ func (l *GormLogger) Trace(ctx context.Context, begin time.Time, fc func() (stri
 
 	elapsed := time.Since(begin)
 	sql, rows := fc()
+	latencyMs := float64(elapsed.Nanoseconds()) / 1e6
+
+	// 构建统一的日志字段
+	fields := map[string]interface{}{
+		"component": "gorm",
+		"sql":       sql,
+		"rows":      rows,
+		"latency_ms": latencyMs,
+		"latency":   elapsed.String(),
+	}
 
 	switch {
 	case err != nil && l.level >= logger.Error && (!errors.Is(err, logger.ErrRecordNotFound)):
 		// 错误情况：显示错误信息
-		fmt.Printf("[GORM] [Error] [%.3fms] [rows:%v] %s | %v\n", float64(elapsed.Nanoseconds())/1e6, rows, sql, err)
+		fields["error"] = err.Error()
+		Logger.WithFields(fields).Error("SQL Query Error")
 	case elapsed > 200*time.Millisecond && l.level >= logger.Warn:
 		// 慢查询：超过 200ms 的查询显示为警告
-		fmt.Printf("[GORM] [Warn] [%.3fms] [rows:%v] %s\n", float64(elapsed.Nanoseconds())/1e6, rows, sql)
+		Logger.WithFields(fields).Warn("Slow SQL Query")
 	case l.level == logger.Info:
 		// Info 级别显示所有 SQL 查询
-		fmt.Printf("[GORM] [SQL] [%.3fms] [rows:%v] %s\n", float64(elapsed.Nanoseconds())/1e6, rows, sql)
+		Logger.WithFields(fields).Info("SQL Query")
 	}
 }
 

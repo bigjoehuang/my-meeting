@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/meeting/meeting_notifier.dart';
 import '../providers/auth/auth_notifier.dart';
-import '../utils/context_extensions.dart';
 import '../utils/error_handler_extensions.dart';
 import '../widgets/confirm_dialog.dart';
 import 'meeting_screen.dart';
@@ -18,13 +17,10 @@ class CreateMeetingScreen extends ConsumerStatefulWidget {
 class _CreateMeetingScreenState extends ConsumerState<CreateMeetingScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  int _maxParticipants = 100;
 
   @override
   void dispose() {
     _titleController.dispose();
-    _descriptionController.dispose();
     super.dispose();
   }
 
@@ -47,33 +43,64 @@ class _CreateMeetingScreenState extends ConsumerState<CreateMeetingScreen> {
     
     // 检查用户是否已在其他会议中
     final existingMeeting = await meetingNotifier.apiService.getUserActiveMeeting();
-    if (existingMeeting != null && context.canUse) {
-      // 显示确认对话框
-      final confirmed = await ConfirmDialog.showLeaveCurrentMeeting(
-        context: context,
-        currentMeetingTitle: existingMeeting.title,
-        action: '创建新会议',
-      );
+    if (existingMeeting != null) {
+      if (!mounted) return;
+      
+      // 判断用户是否是主持人
+      // 优先使用后端返回的 isHost 字段，如果没有则通过 hostUserId 判断
+      final authState = ref.read(authNotifierProvider);
+      final currentUserId = authState.currentUser?.id;
+      final isHost = existingMeeting.isHost ?? 
+                     (currentUserId != null && existingMeeting.hostUserId == currentUserId);
 
-      if (confirmed != true || !context.canUse) {
-        return; // 用户取消
-      }
+      if (isHost) {
+        // 用户是主持人，提示确认结束会议
+        final confirmed = await ConfirmDialog.showEndMeetingAndCreateNew(
+          context: context,
+          currentMeetingTitle: existingMeeting.title,
+        );
 
-      // 用户确认离开，先离开之前的会议
-      try {
-        await meetingNotifier.apiService.leaveMeeting(existingMeeting.id);
-      } catch (e) {
-        if (mounted) {
-          context.showError(e, defaultMessage: '离开之前的会议失败');
+        if (!mounted) return;
+        if (confirmed != true) {
+          return; // 用户取消
         }
-        return;
+
+        // 用户确认结束会议，先结束之前的会议
+        try {
+          await meetingNotifier.apiService.endMeeting(existingMeeting.id);
+        } catch (e) {
+          if (mounted) {
+            context.showError(e, defaultMessage: '结束之前的会议失败');
+          }
+          return;
+        }
+      } else {
+        // 用户不是主持人，提示离开会议
+        final confirmed = await ConfirmDialog.showLeaveCurrentMeeting(
+          context: context,
+          currentMeetingTitle: existingMeeting.title,
+          action: '创建新会议',
+        );
+
+        if (!mounted) return;
+        if (confirmed != true) {
+          return; // 用户取消
+        }
+
+        // 用户确认离开，先离开之前的会议
+        try {
+          await meetingNotifier.apiService.leaveMeeting(existingMeeting.id);
+        } catch (e) {
+          if (mounted) {
+            context.showError(e, defaultMessage: '离开之前的会议失败');
+          }
+          return;
+        }
       }
     }
 
     final success = await meetingNotifier.createAndJoinMeeting(
       _titleController.text.trim(),
-      description: _descriptionController.text.trim(),
-      maxParticipants: _maxParticipants,
     );
 
     if (!mounted) return;
@@ -142,45 +169,9 @@ class _CreateMeetingScreenState extends ConsumerState<CreateMeetingScreen> {
                   ),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
-                      return '标题';
+                      return '标题不能为空';
                     }
                     return null;
-                  },
-                ),
-
-                const SizedBox(height: 16),
-
-                TextFormField(
-                  controller: _descriptionController,
-                  decoration: const InputDecoration(
-                    labelText: '描述（可选）',
-                    prefixIcon: Icon(Icons.description),
-                    border: OutlineInputBorder(),
-                  ),
-                  maxLines: 3,
-                ),
-
-                const SizedBox(height: 16),
-
-                DropdownButtonFormField<int>(
-                  value: _maxParticipants,
-                  decoration: const InputDecoration(
-                    labelText: '最大参与人数',
-                    prefixIcon: Icon(Icons.people),
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [10, 20, 50, 100, 200, 500]
-                      .map((value) => DropdownMenuItem(
-                            value: value,
-                            child: Text('$value 人'),
-                          ))
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() {
-                        _maxParticipants = value;
-                      });
-                    }
                   },
                 ),
 

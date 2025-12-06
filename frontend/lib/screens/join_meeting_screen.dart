@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/meeting/meeting_notifier.dart';
 import '../providers/auth/auth_notifier.dart';
@@ -131,6 +132,10 @@ class _JoinMeetingScreenState extends ConsumerState<JoinMeetingScreen> {
 
                   TextFormField(
                     controller: _inviteCodeController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
                     decoration: const InputDecoration(
                       labelText: '邀请码',
                       prefixIcon: Icon(Icons.vpn_key),
@@ -140,6 +145,9 @@ class _JoinMeetingScreenState extends ConsumerState<JoinMeetingScreen> {
                     validator: (value) {
                       if (value == null || value.isEmpty) {
                         return '请输入邀请码';
+                      }
+                      if (!RegExp(r'^\d+$').hasMatch(value)) {
+                        return '邀请码只能包含数字';
                       }
                       return null;
                     },

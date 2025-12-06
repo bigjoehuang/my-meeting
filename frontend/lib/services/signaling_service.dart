@@ -201,15 +201,23 @@ class SignalingService {
   /// [isMuted] 是否静音
   /// [byHost] 是否由主持人操作，默认为 false（用户自己操作）
   void sendMuteStatus(bool isMuted, {bool byHost = false}) {
-    sendMessage(SignalingMessage(
-      type: SignalingMessageType.mute,
-      from: _authService.currentUser?.id.toString() ?? '',
-      meetingId: _connection.meetingId,
-      data: {
-        'muted': isMuted,
-        'by_host': byHost, // 明确标识是否为主持人操作
-      },
-    ));
+    try {
+      final message = SignalingMessage(
+        type: SignalingMessageType.mute,
+        from: _authService.currentUser?.id.toString() ?? '',
+        meetingId: _connection.meetingId,
+        data: {
+          'muted': isMuted,
+          'by_host': byHost, // 明确标识是否为主持人操作
+        },
+      );
+      debugPrint('📤 [信令服务] 发送麦克风状态 - 用户ID: ${message.from}, 会议ID: ${message.meetingId}, 静音: $isMuted, 主持人操作: $byHost');
+      sendMessage(message);
+      debugPrint('✅ [信令服务] 麦克风状态消息已发送');
+    } catch (e) {
+      debugPrint('❌ [信令服务] 发送麦克风状态失败: $e');
+      // 不抛出异常，避免影响用户体验
+    }
   }
 
   /// 发送视频状态

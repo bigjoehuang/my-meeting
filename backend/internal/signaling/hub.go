@@ -253,9 +253,45 @@ func (h *Hub) broadcastMessage(message *Message) {
 
 	clients, ok := h.meetings[message.MeetingID]
 	if !ok {
+		logger.WithFields(map[string]interface{}{
+			"meeting_id": message.MeetingID,
+			"message_type": message.Type,
+		}).Warn("Broadcast message: meeting not found")
 		return
 	}
 
+	// 统计要发送的客户端数量
+	targetCount := 0
+	for client := range clients {
+		// If message has a target, only send to that client
+		if message.To != "" && client.UserIDStr != message.To {
+			continue
+		}
+		// 不发送给发送者自己
+		if client.UserIDStr == message.From {
+			continue
+		}
+		targetCount++
+	}
+
+	// 对于 mute 消息，记录详细日志
+	if message.Type == "mute" {
+		userID := message.Data["user_id"]
+		muted := message.Data["muted"]
+		byHost := message.Data["by_host"]
+		logger.WithFields(map[string]interface{}{
+			"meeting_id": message.MeetingID,
+			"from_user": message.From,
+			"target_user": userID,
+			"muted": muted,
+			"by_host": byHost,
+			"target_count": targetCount,
+		}).Info("Broadcasting mute message")
+	}
+
+	// 发送消息给所有目标客户端
+	sentCount := 0
+	failedCount := 0
 	for client := range clients {
 		// If message has a target, only send to that client
 		if message.To != "" && client.UserIDStr != message.To {
@@ -271,10 +307,22 @@ func (h *Hub) broadcastMessage(message *Message) {
 
 		select {
 		case client.send <- message:
+			sentCount++
 		default:
 			close(client.send)
 			delete(clients, client)
+			failedCount++
 		}
+	}
+
+	// 对于 mute 消息，记录发送结果
+	if message.Type == "mute" && (sentCount > 0 || failedCount > 0) {
+		logger.WithFields(map[string]interface{}{
+			"meeting_id": message.MeetingID,
+			"message_type": message.Type,
+			"sent_count": sentCount,
+			"failed_count": failedCount,
+		}).Info("Mute message broadcast completed")
 	}
 }
 

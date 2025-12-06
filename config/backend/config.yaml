@@ -73,3 +73,6 @@ log:
 
 recording:
   storage_path: ./recordings  # 录制文件存储路径
+
+meeting:
+  max_participants: 100  # 默认最大参会人数

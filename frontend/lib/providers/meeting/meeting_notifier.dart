@@ -29,6 +29,9 @@ class MeetingNotifier extends _$MeetingNotifier {
   bool _shouldRefreshParticipants = false;
   Timer? _refreshTimer;
   
+  // 延迟刷新控制（用于事件驱动更新后的延迟刷新）
+  Timer? _delayedRefreshTimer;
+  
   // 标记是否已销毁（用于防止在已销毁后更新状态）
   bool _isDisposed = false;
 
@@ -45,6 +48,8 @@ class MeetingNotifier extends _$MeetingNotifier {
       _shouldRefreshParticipants = false;
       _refreshTimer?.cancel();
       _refreshTimer = null;
+      _delayedRefreshTimer?.cancel();
+      _delayedRefreshTimer = null;
       
       // 取消所有 Stream 订阅
       _remoteStreamsSubscription?.cancel();
@@ -90,16 +95,14 @@ class MeetingNotifier extends _$MeetingNotifier {
   // ==================== 会议管理 ====================
 
   /// 创建会议
-  Future<Meeting?> createMeeting(String title, {String description = '', int maxParticipants = 100}) async {
-    debugPrint('📝 [用户操作] 开始创建会议 - 标题: $title, 描述: $description, 最大参与者: $maxParticipants');
+  Future<Meeting?> createMeeting(String title) async {
+    debugPrint('📝 [用户操作] 开始创建会议 - 标题: $title');
     state = state.copyWith(isLoading: true, error: null);
 
     try {
       final meeting = await _apiService.createMeeting(
         CreateMeetingRequest(
           title: title,
-          description: description,
-          maxParticipants: maxParticipants,
         ),
       );
 
@@ -136,9 +139,9 @@ class MeetingNotifier extends _$MeetingNotifier {
   }
 
   /// 创建会议并自动加入
-  Future<bool> createAndJoinMeeting(String title, {String description = '', int maxParticipants = 100}) async {
+  Future<bool> createAndJoinMeeting(String title) async {
     debugPrint('🚀 [用户操作] 开始创建会议并自动加入 - 标题: $title');
-    final meeting = await createMeeting(title, description: description, maxParticipants: maxParticipants);
+    final meeting = await createMeeting(title);
     if (meeting == null) {
       debugPrint('❌ [用户操作] 创建会议并自动加入失败 - 会议创建失败');
       return false;
@@ -375,6 +378,9 @@ class MeetingNotifier extends _$MeetingNotifier {
         return;
       }
       
+      // 获取当前用户ID（用于确保当前用户的麦克风状态与本地 WebRTC 服务状态一致）
+      final currentUserId = _getCurrentUserId();
+      
       // 创建现有参与者的映射（按 userId）以快速查找
       final existingMap = <int, Participant>{};
       for (final p in state.participants) {
@@ -385,6 +391,17 @@ class MeetingNotifier extends _$MeetingNotifier {
       final updatedParticipants = newParticipants.map((newP) {
         final existing = existingMap[newP.userId];
         if (existing != null) {
+          // 对于当前用户，始终使用本地 WebRTC 服务的麦克风状态（确保显示正确）
+          // 这样可以避免后端状态更新延迟导致的显示错误
+          if (currentUserId != null && newP.userId == currentUserId) {
+            final localMuteStatus = _webrtcService.isMuted;
+            // 始终使用本地状态，确保显示与实际情况一致
+            return existing.copyWith(
+              isMuted: localMuteStatus,
+              isMutedByHost: newP.isMutedByHost, // 保留后端返回的禁言状态
+            );
+          }
+          
           // 如果参与者已存在，保留其麦克风状态（除非新数据有更新）
           return existing.isMuted != newP.isMuted || existing.isMutedByHost != newP.isMutedByHost
               ? newP
@@ -514,10 +531,16 @@ class MeetingNotifier extends _$MeetingNotifier {
         participants: [...state.participants, newParticipant],
       );
       
-      // 异步获取完整信息（包括准确的加入时间、角色等）
+      // 延迟批量获取完整信息（避免频繁 API 调用）
+      // 当有多个参与者加入时，只触发一次 API 调用
+      _delayedRefreshTimer?.cancel();
       if (state.currentMeeting != null && !_isDisposed) {
-        loadParticipants().catchError((e) {
-          debugPrint('实时添加参与者后获取完整信息失败: $e');
+        _delayedRefreshTimer = Timer(const Duration(seconds: 2), () {
+          if (!_isDisposed && state.currentMeeting != null) {
+            loadParticipants().catchError((e) {
+              debugPrint('延迟获取参与者完整信息失败: $e');
+            });
+          }
         });
       }
     }
@@ -563,18 +586,22 @@ class MeetingNotifier extends _$MeetingNotifier {
   }
 
   /// 刷新参与者列表（定期调用）
+  /// 注意：事件驱动的更新（如 join/leave/mute）通过 WebSocket 实时更新，不需要定时刷新
+  /// 定时刷新仅作为兜底机制，用于同步可能遗漏的状态变化
   void startParticipantsRefresh({bool shouldRefresh = false}) {
     _shouldRefreshParticipants = shouldRefresh;
     _refreshTimer?.cancel();
     
     if (shouldRefresh && !_isDisposed) {
-      // 每15秒刷新一次参与者列表（仅在需要时），作为兜底机制
-      _refreshTimer = Timer.periodic(const Duration(seconds: 15), (timer) {
+      // 每60秒刷新一次参与者列表（仅在需要时），作为兜底机制
+      // 事件驱动的更新（join/leave/mute等）通过 WebSocket 实时更新，不需要频繁定时刷新
+      _refreshTimer = Timer.periodic(const Duration(seconds: 60), (timer) {
         if (_isDisposed || state.currentMeeting == null || !_shouldRefreshParticipants) {
           timer.cancel();
           _refreshTimer = null;
           return;
         }
+        debugPrint('🔄 [参与者列表] 定时刷新参与者列表（兜底机制）');
         loadParticipants();
       });
     }
@@ -585,6 +612,8 @@ class MeetingNotifier extends _$MeetingNotifier {
     _shouldRefreshParticipants = false;
     _refreshTimer?.cancel();
     _refreshTimer = null;
+    _delayedRefreshTimer?.cancel();
+    _delayedRefreshTimer = null;
   }
 
   /// 更新会议信息

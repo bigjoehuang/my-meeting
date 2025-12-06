@@ -18,6 +18,7 @@ type Config struct {
 	CORS     CORSConfig     `mapstructure:"cors"`
 	Log      LogConfig      `mapstructure:"log"`
 	Recording RecordingConfig `mapstructure:"recording"`
+	Meeting  MeetingConfig  `mapstructure:"meeting"`
 }
 
 // ServerConfig holds server configuration
@@ -108,6 +109,11 @@ type LogConfig struct {
 // RecordingConfig holds recording configuration
 type RecordingConfig struct {
 	StoragePath string `mapstructure:"storage_path"` // Path to store recording files
+}
+
+// MeetingConfig holds meeting configuration
+type MeetingConfig struct {
+	MaxParticipants int `mapstructure:"max_participants"` // Default maximum participants per meeting
 }
 
 var globalConfig *Config
@@ -272,6 +278,9 @@ func setDefaults() {
 
 	// Recording defaults
 	viper.SetDefault("recording.storage_path", "./recordings")
+
+	// Meeting defaults
+	viper.SetDefault("meeting.max_participants", 100)
 }
 
 // overrideWithEnv overrides config with environment variables
@@ -339,6 +348,13 @@ func overrideWithEnv(config *Config) {
 	// Recording config
 	if storagePath := os.Getenv("MEETING_RECORDING_STORAGE_PATH"); storagePath != "" {
 		config.Recording.StoragePath = storagePath
+	}
+
+	// Meeting config
+	if maxParticipantsStr := os.Getenv("MEETING_MAX_PARTICIPANTS"); maxParticipantsStr != "" {
+		if maxParticipants, err := parseInt(maxParticipantsStr); err == nil {
+			config.Meeting.MaxParticipants = maxParticipants
+		}
 	}
 }
 
@@ -410,6 +426,9 @@ func getDefaultConfig() *Config {
 		},
 		Recording: RecordingConfig{
 			StoragePath: "./recordings",
+		},
+		Meeting: MeetingConfig{
+			MaxParticipants: 100,
 		},
 	}
 }

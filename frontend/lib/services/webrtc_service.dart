@@ -388,10 +388,12 @@ class WebRTCService {
       final audioTrack = audioTracks.first;
       final currentEnabled = audioTrack.enabled;
       final newEnabled = !currentEnabled;
-      audioTrack.enabled = newEnabled;
       
+      // 先更新轨道状态
+      audioTrack.enabled = newEnabled;
       debugPrint('📤 [音频传输] 切换麦克风状态 - 轨道ID: ${audioTrack.id}, 从 ${currentEnabled ? "开启" : "静音"} 切换到 ${newEnabled ? "开启" : "静音"}');
       
+      // 立即发送信令消息（同步发送，确保实时性）
       _signalingService.sendMuteStatus(!currentEnabled);
     } else {
       debugPrint('⚠️ [音频传输] 切换静音失败 - 没有音频轨道');

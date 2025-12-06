@@ -124,6 +124,21 @@ class ConfirmDialog {
       isDangerous: true,
     );
   }
+
+  /// 显示结束会议并创建新会议确认对话框（用于主持人创建新会议时）
+  static Future<bool> showEndMeetingAndCreateNew({
+    required BuildContext context,
+    required String currentMeetingTitle,
+  }) {
+    return show(
+      context: context,
+      title: '结束当前会议',
+      content: '您当前是会议"$currentMeetingTitle"的主持人。\n\n创建新会议将自动结束当前会议，所有参与者将被移除。是否继续？',
+      confirmText: '确认结束并创建',
+      cancelText: '取消',
+      isDangerous: true,
+    );
+  }
 }
 
 
