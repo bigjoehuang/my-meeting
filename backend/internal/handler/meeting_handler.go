@@ -225,6 +225,12 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 		return
 	}
 
+	// 检查用户是否是主持人，如果是主持人，必须先结束会议
+	if meeting.HostUserID == userID {
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeHostMustEndMeeting, "主持人必须先结束会议才能离开")
+		return
+	}
+
 	// Get user information before leaving
 	user, err := h.userService.GetUserByID(userID)
 	if err == nil {

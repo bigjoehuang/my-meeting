@@ -34,6 +34,7 @@ const (
 	ErrCodeUserInOtherMeeting ErrorCode = "USER_IN_OTHER_MEETING"
 	ErrCodeNotHost            ErrorCode = "NOT_HOST"
 	ErrCodeCannotModifySelf   ErrorCode = "CANNOT_MODIFY_SELF"
+	ErrCodeHostMustEndMeeting ErrorCode = "HOST_MUST_END_MEETING"
 
 	// Invitation errors (2300-2399)
 	ErrCodeInvalidInviteCode  ErrorCode = "INVALID_INVITE_CODE"
@@ -196,6 +197,11 @@ var errorCodeMap = map[ErrorCode]ErrorCodeInfo{
 		Code:        ErrCodeCannotModifySelf,
 		HTTPStatus:  400,
 		Description: "Cannot modify yourself",
+	},
+	ErrCodeHostMustEndMeeting: {
+		Code:        ErrCodeHostMustEndMeeting,
+		HTTPStatus:  400,
+		Description: "Host must end the meeting before leaving",
 	},
 
 	// Invitation errors
