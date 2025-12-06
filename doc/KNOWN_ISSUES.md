@@ -10,6 +10,12 @@
 A KeyDownEvent is dispatched, but the state shows that the physical key is already pressed.
 ```
 
+或者：
+
+```
+A KeyUpEvent is dispatched, but the state shows that the physical key is not pressed.
+```
+
 ### 原因
 
 这是 Flutter 框架在 macOS 上的已知问题，通常发生在：
@@ -42,7 +48,11 @@ A KeyDownEvent is dispatched, but the state shows that the physical key is alrea
 ```dart
 FlutterError.onError = (FlutterErrorDetails details) {
   // 忽略键盘事件警告
-  if (details.exception.toString().contains('KeyDownEvent')) {
+  final exceptionStr = details.exception.toString();
+  if (exceptionStr.contains('KeyDownEvent') ||
+      exceptionStr.contains('KeyUpEvent') ||
+      exceptionStr.contains('physical key is already pressed') ||
+      exceptionStr.contains('physical key is not pressed')) {
     return;
   }
   FlutterError.presentError(details);

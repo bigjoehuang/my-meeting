@@ -23,8 +23,11 @@ void main() async {
   // 抑制键盘事件警告（这是 Flutter 框架在 macOS 上的已知问题，不影响功能）
   FlutterError.onError = (FlutterErrorDetails details) {
     // 如果是键盘事件警告，忽略它
-    if (details.exception.toString().contains('KeyDownEvent') ||
-        details.exception.toString().contains('physical key is already pressed')) {
+    final exceptionStr = details.exception.toString();
+    if (exceptionStr.contains('KeyDownEvent') ||
+        exceptionStr.contains('KeyUpEvent') ||
+        exceptionStr.contains('physical key is already pressed') ||
+        exceptionStr.contains('physical key is not pressed')) {
       // 这是 Flutter 框架的已知问题，可以安全忽略
       return;
     }
