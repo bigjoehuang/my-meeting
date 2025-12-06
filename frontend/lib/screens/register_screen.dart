@@ -1,12 +1,16 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'dart:io';
 import '../providers/auth/auth_notifier.dart';
 import '../models/user.dart';
 import '../utils/context_extensions.dart';
 import '../utils/error_handler_extensions.dart';
 import 'home_screen.dart';
+
+// 条件导入：只在非 Web 平台导入 dart:io
+import 'dart:io' if (dart.library.html) 'dart:html' as io;
 
 /// 注册界面
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -26,7 +30,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   String? _selectedAvatar; // 选中的头像（系统头像emoji或上传的图片路径）
-  File? _uploadedImage; // 上传的图片文件
+  XFile? _uploadedImage; // 上传的图片文件（使用 XFile 以支持 Web）
   final ImagePicker _imagePicker = ImagePicker();
 
   @override
@@ -299,10 +303,30 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
                 child: _uploadedImage != null
                     ? ClipOval(
-                        child: Image.file(
-                          _uploadedImage!,
-                          fit: BoxFit.cover,
-                        ),
+                        child: kIsWeb
+                            ? FutureBuilder<String>(
+                                future: _uploadedImage!.readAsBytes().then((bytes) {
+                                  // 将字节转换为 base64 数据 URL
+                                  return 'data:image/jpeg;base64,${base64Encode(bytes)}';
+                                }),
+                                builder: (context, snapshot) {
+                                  if (snapshot.hasData) {
+                                    return Image.network(
+                                      snapshot.data!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) {
+                                        return const Icon(Icons.error);
+                                      },
+                                    );
+                                  }
+                                  return const CircularProgressIndicator();
+                                },
+                              )
+                            : Image.file(
+                                // ignore: undefined_class
+                                io.File(_uploadedImage!.path),
+                                fit: BoxFit.cover,
+                              ),
                       )
                     : _selectedAvatar != null
                         ? Container(
@@ -421,17 +445,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       
       if (image != null) {
         setState(() {
-          _uploadedImage = File(image.path);
+          _uploadedImage = image; // 直接使用 XFile，支持 Web 和桌面平台
           _selectedAvatar = null; // 上传图片时清除系统头像选择
         });
       }
     } catch (e) {
-      if (context.canUse) {
-        context.showError(
-          e,
-          defaultMessage: '选择图片失败',
-        );
-      }
+      if (!mounted) return;
+      context.showError(
+        e,
+        defaultMessage: '选择图片失败',
+      );
     }
   }
 }

@@ -113,8 +113,28 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
       onHostTransferred: (oldHostId, newHostId) {
         // 主持人转交处理已在 SignalingMessageHandler 中完成
       },
-      onUserKicked: (userId) {
-        // 用户被移除处理已在 SignalingMessageHandler 中完成
+      onUserKicked: (userId) async {
+        // 用户被移出会议，显示提示并离开会议界面
+        if (!mounted) return;
+
+        // 显示提示信息
+        context.showWarning('您已被主持人移出会议');
+
+        // 延迟退出，让用户看到提示
+        await Future.delayed(const Duration(seconds: 1));
+
+        if (!mounted) return;
+
+        // 清理渲染器
+        await _localRenderer.dispose();
+        for (var renderer in _remoteRenderers) {
+          await renderer.dispose();
+        }
+
+        // 返回主界面
+        if (mounted) {
+          Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+        }
       },
       onMeetingEnded: () {
         // 会议结束处理已在 SignalingMessageHandler 中完成

@@ -1,15 +1,17 @@
 import 'dart:async';
-import 'dart:io' show ProcessSignal, exit;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/meeting/meeting_notifier.dart';
 import '../providers/auth/auth_notifier.dart';
 
+// 条件导入：只在非 Web 平台导入 dart:io
+import 'dart:io' if (dart.library.html) 'app_lifecycle_handler_stub.dart' as io;
+
 /// 应用生命周期处理器
 /// 负责在应用关闭时清理会议资源
 class AppLifecycleHandler {
   static bool _isInitialized = false;
-  static StreamSubscription<ProcessSignal>? _signalSubscription;
+  static StreamSubscription? _signalSubscription;
 
   /// 初始化应用生命周期处理器
   /// 监听系统信号（如 Ctrl+C）和应用生命周期变化
@@ -25,9 +27,19 @@ class AppLifecycleHandler {
 
   /// 设置信号处理器（监听 Ctrl+C）
   static void _setupSignalHandler(WidgetRef ref) {
+    // 只在非 Web 平台设置信号处理器
+    if (kIsWeb) {
+      return;
+    }
+    
     try {
+      // 在非 Web 平台，io 是 dart:io
+      // 使用动态类型避免编译时错误
+      // ignore: undefined_class, undefined_getter, prefer_const_declarations
+      final sigint = io.ProcessSignal.sigint;
       // 监听 SIGINT 信号（Ctrl+C）
-      _signalSubscription = ProcessSignal.sigint.watch().listen((signal) async {
+      // ignore: undefined_method
+      _signalSubscription = sigint.watch().listen((signal) async {
         debugPrint('🛑 [信号处理] 收到 SIGINT 信号，开始清理会议...');
         
         // 等待清理操作完成
@@ -35,7 +47,8 @@ class AppLifecycleHandler {
         
         debugPrint('✅ [信号处理] 清理完成，退出应用');
         // 清理完成后退出
-        exit(0);
+        // ignore: undefined_function
+        io.exit(0);
       });
       
       debugPrint('✅ [应用生命周期] 信号处理器已初始化');

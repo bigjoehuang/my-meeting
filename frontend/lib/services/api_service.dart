@@ -228,14 +228,27 @@ class ApiService {
   /// 控制参与者的麦克风（仅主持人）
   Future<void> controlParticipantMute(int meetingId, int userId, bool isMuted) async {
     try {
+      // 确保参数类型正确
+      if (userId <= 0) {
+        throw Exception('用户ID无效');
+      }
+      
+      final body = <String, dynamic>{
+        'user_id': userId,
+        'is_muted': isMuted,
+      };
+      
+      debugPrint('📤 [API] 控制参与者麦克风 - 会议ID: $meetingId, 用户ID: $userId, 静音: $isMuted');
+      debugPrint('📤 [API] 请求体: $body');
+      
       await _apiClient.controlParticipantMute(
         meetingId,
-        {
-          'user_id': userId,
-          'is_muted': isMuted,
-        },
+        body,
       );
+      
+      debugPrint('✅ [API] 控制参与者麦克风成功');
     } catch (e) {
+      debugPrint('❌ [API] 控制参与者麦克风失败: $e');
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '控制麦克风失败');
       throw Exception(friendlyMessage);
     }

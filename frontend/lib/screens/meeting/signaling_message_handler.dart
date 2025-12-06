@@ -5,7 +5,6 @@ import '../../models/meeting.dart';
 import '../../providers/meeting/meeting_notifier.dart';
 import '../../providers/auth/auth_notifier.dart';
 import '../../services/signaling/signaling_messages.dart';
-import '../../utils/context_extensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// WebSocket消息处理器
@@ -307,28 +306,17 @@ class SignalingMessageHandler {
     final userId = int.tryParse(userIdStr);
     if (userId == null || userId != currentUserId) return;
 
-    onUserKicked?.call(userId);
-
-    // 显示提示
-    if (true) {
-      // 提示由调用方处理('您已被主持人移出会议');
-    }
-
-    // 延迟退出，让用户看到提示
-    Future.delayed(const Duration(seconds: 1), () async {
-      // 清理会议状态
-      await meetingNotifier.leaveMeeting();
-
-      // 返回主页（由调用方处理）
+    // 清理会议状态
+    meetingNotifier.leaveMeeting().catchError((e) {
+      debugPrint('离开会议失败: $e');
     });
+
+    // 通知回调，由调用方处理 UI 逻辑（显示提示、清理资源、导航）
+    onUserKicked?.call(userId);
   }
 
   /// 处理会议结束消息
   void _handleMeetingEndedMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
-    final authState = ref.read(authNotifierProvider);
-    final currentUserId = authState.currentUser?.id ?? 0;
-    final isHost = meeting.hostUserId == currentUserId;
-
     onMeetingEnded?.call();
 
     // 显示提示（由调用方处理）
