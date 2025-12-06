@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/settings_service.dart';
 import '../config/api_config.dart';
-import '../utils/context_extensions.dart';
 import '../utils/error_handler_extensions.dart';
 import '../providers/services_providers.dart';
 
