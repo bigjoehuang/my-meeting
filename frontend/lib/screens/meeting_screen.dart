@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../models/meeting.dart';
@@ -9,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../services/signaling/signaling_messages.dart';
 import '../services/network_service.dart';
 import '../models/message.dart';
+import '../utils/error_display.dart';
 import 'meeting/chat_area.dart';
 import 'meeting/participants_area.dart';
 import 'meeting/control_bar.dart';
@@ -966,52 +966,12 @@ class _MeetingScreenState extends State<MeetingScreen> {
           Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
         }
       } else {
-        // 显示错误信息，带复制按钮
+        // 显示错误信息
         if (mounted && context.mounted) {
-          final error = meetingProvider.error ?? '结束会议失败';
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(error),
-              backgroundColor: Colors.red,
-              duration: const Duration(seconds: 5),
-              action: SnackBarAction(
-                label: '查看详情',
-                textColor: Colors.white,
-                onPressed: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      title: const Text('错误详情'),
-                      content: SingleChildScrollView(
-                        child: SelectableText(
-                          error,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                      actions: [
-                        TextButton.icon(
-                          icon: const Icon(Icons.copy, size: 18),
-                          label: const Text('复制'),
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: error));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('错误信息已复制到剪贴板'),
-                                duration: Duration(seconds: 1),
-                              ),
-                            );
-                          },
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: const Text('关闭'),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
+          ErrorDisplay.showError(
+            context,
+            meetingProvider.error,
+            defaultMessage: '结束会议失败',
           );
         }
       }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/meeting.dart';
 import '../../providers/meeting_provider.dart';
+import '../../utils/error_display.dart';
 
 /// 会议信息对话框组件
 class MeetingInfoDialog extends StatelessWidget {
@@ -92,12 +93,10 @@ class MeetingInfoDialog extends StatelessWidget {
       await Share.share(shareText, subject: '会议邀请');
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('分享失败，请稍后重试'),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.red,
-          ),
+        ErrorDisplay.showSimpleError(
+          context,
+          '分享失败，请稍后重试',
+          duration: const Duration(seconds: 2),
         );
       }
     }

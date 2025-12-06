@@ -4,6 +4,7 @@ import '../services/settings_service.dart';
 import '../services/api_service.dart';
 import '../services/signaling_service.dart';
 import '../config/api_config.dart';
+import '../utils/error_display.dart';
 
 /// 设置页面
 class SettingsScreen extends StatefulWidget {
@@ -42,11 +43,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _serverUrlController.text = serverUrl;
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('加载设置失败: $e'),
-            backgroundColor: Colors.red,
-          ),
+        ErrorDisplay.showSimpleError(
+          context,
+          '加载设置失败: $e',
         );
       }
     } finally {
@@ -116,11 +115,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('保存设置失败: $e'),
-            backgroundColor: Colors.red,
-          ),
+        ErrorDisplay.showSimpleError(
+          context,
+          '保存设置失败: $e',
         );
       }
     } finally {

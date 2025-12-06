@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../providers/auth_provider.dart';
 import '../models/user.dart';
+import '../utils/error_display.dart';
 import 'home_screen.dart';
 
 /// 注册界面
@@ -69,11 +70,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
     } else if (mounted && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(authProvider.error ?? '注册失败'),
-          backgroundColor: Colors.red,
-        ),
+      ErrorDisplay.showSimpleError(
+        context,
+        authProvider.error,
+        defaultMessage: '注册失败',
       );
     }
   }
@@ -402,11 +402,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     } catch (e) {
       if (mounted && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('选择图片失败: $e'),
-            backgroundColor: Colors.red,
-          ),
+        ErrorDisplay.showSimpleError(
+          context,
+          '选择图片失败: $e',
         );
       }
     }
