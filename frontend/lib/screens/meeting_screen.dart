@@ -77,26 +77,36 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
       ref: ref,
       meeting: widget.meeting,
       onChatMessage: (message) {
+        // 检查 widget 是否已销毁
+        if (!mounted) return;
+        
         // 检查是否重复消息（避免自己发送的消息重复显示）
-        final authState = ref.read(authNotifierProvider);
-        final currentUserId = authState.currentUser?.id ?? 0;
-        
-        if (message.senderUserId == currentUserId) {
-          // 检查是否已经有相同内容的消息（最近2秒内）
-          final now = DateTime.now();
-          final recentMessage = _messageController.messages.where((m) {
-            return m.senderUserId == currentUserId &&
-                   m.content == message.content &&
-                   (now.difference(m.sentAt).inSeconds < 2);
-          }).isNotEmpty;
+        try {
+          final authState = ref.read(authNotifierProvider);
+          final currentUserId = authState.currentUser?.id ?? 0;
           
-          if (recentMessage) {
-            // 消息已存在，可能是自己发送的，不重复添加
-            return;
+          if (message.senderUserId == currentUserId) {
+            // 检查是否已经有相同内容的消息（最近2秒内）
+            final now = DateTime.now();
+            final recentMessage = _messageController.messages.where((m) {
+              return m.senderUserId == currentUserId &&
+                     m.content == message.content &&
+                     (now.difference(m.sentAt).inSeconds < 2);
+            }).isNotEmpty;
+            
+            if (recentMessage) {
+              // 消息已存在，可能是自己发送的，不重复添加
+              return;
+            }
           }
+          
+          if (mounted) {
+            _messageController.addMessage(message, showChat: _showChat);
+          }
+        } catch (e) {
+          // 如果 ref 已不可用，静默失败
+          debugPrint('处理聊天消息时出错（可能已销毁）: $e');
         }
-        
-        _messageController.addMessage(message, showChat: _showChat);
       },
       onUserJoin: (userId, username, nickname) {
         // 用户加入处理已在 SignalingMessageHandler 中完成

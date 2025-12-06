@@ -207,27 +207,32 @@ class SignalingMessageHandler {
     final userId = int.tryParse(userIdStr);
     if (userId == null) return;
 
-    final authState = ref.read(authNotifierProvider);
-    final currentUserId = authState.currentUser?.id ?? 0;
+    try {
+      final authState = ref.read(authNotifierProvider);
+      final currentUserId = authState.currentUser?.id ?? 0;
 
-    meetingNotifier.updateParticipantMuteStatus(userId, isMuted, byHost: byHost);
-    onMuteStatusChanged?.call(userId, isMuted, byHost);
+      meetingNotifier.updateParticipantMuteStatus(userId, isMuted, byHost: byHost);
+      onMuteStatusChanged?.call(userId, isMuted, byHost);
 
-    // 如果是自己被主持人禁言，自动关闭麦克风
-    if (userId == currentUserId && byHost && isMuted) {
-      // 被禁言时，强制关闭麦克风
-      if (!meetingNotifier.isMuted) {
-        meetingNotifier.forceMute().then((_) {
-          if (true) {
-            // 提示由调用方处理('您已被主持人禁言，麦克风已自动关闭');
-          }
-        });
+      // 如果是自己被主持人禁言，自动关闭麦克风
+      if (userId == currentUserId && byHost && isMuted) {
+        // 被禁言时，强制关闭麦克风
+        if (!meetingNotifier.isMuted) {
+          meetingNotifier.forceMute().then((_) {
+            if (true) {
+              // 提示由调用方处理('您已被主持人禁言，麦克风已自动关闭');
+            }
+          });
+        }
+      } else if (userId == currentUserId && byHost && !isMuted) {
+        // 主持人解除禁言
+        if (true) {
+          // 提示由调用方处理('主持人已解除您的禁言，您可以自由控制麦克风');
+        }
       }
-    } else if (userId == currentUserId && byHost && !isMuted) {
-      // 主持人解除禁言
-      if (true) {
-        // 提示由调用方处理('主持人已解除您的禁言，您可以自由控制麦克风');
-      }
+    } catch (e) {
+      // 如果 ref 已不可用，静默失败
+      debugPrint('处理麦克风状态变化消息时出错（可能已销毁）: $e');
     }
   }
 
@@ -236,11 +241,20 @@ class SignalingMessageHandler {
     final userIdStr = message.data['user_id'] as String?;
     final signalStrength = message.data['signal_strength'] as int?;
 
-    if (userIdStr == null || signalStrength == null) return;
+    debugPrint('📶 [信号强度] 收到信号强度消息: user_id=$userIdStr, signal_strength=$signalStrength');
+
+    if (userIdStr == null || signalStrength == null) {
+      debugPrint('⚠️ [信号强度] 消息数据不完整，跳过处理');
+      return;
+    }
 
     final userId = int.tryParse(userIdStr);
-    if (userId == null) return;
+    if (userId == null) {
+      debugPrint('⚠️ [信号强度] 用户ID解析失败: $userIdStr');
+      return;
+    }
 
+    debugPrint('✅ [信号强度] 更新用户 $userId 的信号强度为 $signalStrength');
     meetingNotifier.updateParticipantSignalStrength(userId, signalStrength);
     onSignalStrengthChanged?.call(userId, signalStrength);
   }
@@ -252,67 +266,80 @@ class SignalingMessageHandler {
 
     if (oldHostUserId == null || newHostUserId == null) return;
 
-    final authState = ref.read(authNotifierProvider);
-    final currentUserId = authState.currentUser?.id;
+    try {
+      final authState = ref.read(authNotifierProvider);
+      final currentUserId = authState.currentUser?.id;
 
-    // 更新参与者角色（会议信息已在transferHost方法中更新）
-    meetingNotifier.updateParticipantRole(oldHostUserId, 'participant');
-    meetingNotifier.updateParticipantRole(newHostUserId, 'host');
+      // 更新参与者角色（会议信息已在transferHost方法中更新）
+      meetingNotifier.updateParticipantRole(oldHostUserId, 'participant');
+      meetingNotifier.updateParticipantRole(newHostUserId, 'host');
 
-    // 重新加载会议信息以获取最新的主持人ID
-    meetingNotifier.loadParticipants().catchError((e) {
-      debugPrint('重新加载参与者列表失败: $e');
-    });
+      // 重新加载会议信息以获取最新的主持人ID
+      meetingNotifier.loadParticipants().catchError((e) {
+        debugPrint('重新加载参与者列表失败: $e');
+      });
 
-    // 显示系统消息
-    final newHostParticipant = meetingNotifier.participants.firstWhere(
-      (p) => p.userId == newHostUserId,
-      orElse: () => Participant(
-        userId: newHostUserId,
-        username: '',
-        nickname: '用户$newHostUserId',
-        role: 'host',
-        joinedAt: DateTime.now(),
-      ),
-    );
+      // 显示系统消息
+      final newHostParticipant = meetingNotifier.participants.firstWhere(
+        (p) => p.userId == newHostUserId,
+        orElse: () => Participant(
+          userId: newHostUserId,
+          username: '',
+          nickname: '用户$newHostUserId',
+          role: 'host',
+          joinedAt: DateTime.now(),
+        ),
+      );
 
-    final systemMessage = ChatMessage(
-      id: DateTime.now().millisecondsSinceEpoch,
-      meetingId: meetingId,
-      senderUserId: 0, // 系统消息
-      messageType: 'system',
-      content: '主持人身份已转交给 ${newHostParticipant.nickname.isNotEmpty ? newHostParticipant.nickname : newHostParticipant.username}',
-      sentAt: DateTime.now(),
-    );
-    onChatMessage?.call(systemMessage);
+      final systemMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch,
+        meetingId: meetingId,
+        senderUserId: 0, // 系统消息
+        messageType: 'system',
+        content: '主持人身份已转交给 ${newHostParticipant.nickname.isNotEmpty ? newHostParticipant.nickname : newHostParticipant.username}',
+        sentAt: DateTime.now(),
+      );
+      onChatMessage?.call(systemMessage);
 
-    onHostTransferred?.call(oldHostUserId, newHostUserId);
+      onHostTransferred?.call(oldHostUserId, newHostUserId);
 
-    // 如果是自己被转交为主持人，显示提示
-    if (currentUserId == newHostUserId && true) {
-      // 提示由调用方处理('您已成为会议主持人');
+      // 如果是自己被转交为主持人，显示提示
+      if (currentUserId == newHostUserId && true) {
+        // 提示由调用方处理('您已成为会议主持人');
+      }
+    } catch (e) {
+      // 如果 ref 已不可用，静默失败
+      debugPrint('处理主持人转交消息时出错（可能已销毁）: $e');
     }
   }
 
   /// 处理被移除消息
   void _handleKickMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
-    final authState = ref.read(authNotifierProvider);
-    final currentUserId = authState.currentUser?.id ?? 0;
     final userIdStr = message.data['user_id'] as String?;
 
     // 检查是否是自己被移除
     if (userIdStr == null) return;
 
     final userId = int.tryParse(userIdStr);
-    if (userId == null || userId != currentUserId) return;
+    if (userId == null) return;
 
-    // 清理会议状态
-    meetingNotifier.leaveMeeting().catchError((e) {
-      debugPrint('离开会议失败: $e');
-    });
+    try {
+      final authState = ref.read(authNotifierProvider);
+      final currentUserId = authState.currentUser?.id ?? 0;
 
-    // 通知回调，由调用方处理 UI 逻辑（显示提示、清理资源、导航）
-    onUserKicked?.call(userId);
+      if (userId != currentUserId) return;
+
+      // 清理会议状态
+      meetingNotifier.leaveMeeting().catchError((e) {
+        debugPrint('离开会议失败: $e');
+      });
+
+      // 通知回调，由调用方处理 UI 逻辑（显示提示、清理资源、导航）
+      onUserKicked?.call(userId);
+    } catch (e) {
+      // 如果 ref 已不可用，静默失败
+      debugPrint('处理被移除消息时出错（可能已销毁）: $e');
+    }
   }
 
   /// 处理会议结束消息

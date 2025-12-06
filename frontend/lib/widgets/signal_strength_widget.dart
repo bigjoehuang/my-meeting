@@ -15,11 +15,11 @@ class SignalStrengthWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (signalStrength == null) {
-      // 无信号强度数据，显示灰色图标
+      // 无信号强度数据，显示检测中状态（使用半透明的信号图标）
       return Icon(
-        Icons.signal_wifi_off,
+        Icons.signal_cellular_alt,
         size: size,
-        color: Colors.grey,
+        color: Colors.grey[400],
       );
     }
 

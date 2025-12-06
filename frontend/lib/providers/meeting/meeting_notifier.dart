@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../models/meeting.dart';
 import '../../services/api_service.dart';
@@ -8,6 +9,7 @@ import '../../services/webrtc_service.dart';
 import '../../services/voice_activity_detector.dart';
 import '../../utils/error_handler.dart';
 import '../services_providers.dart';
+import '../auth/auth_notifier.dart';
 import 'meeting_state.dart';
 
 part 'meeting_notifier.g.dart';
@@ -43,6 +45,17 @@ class MeetingNotifier extends _$MeetingNotifier {
       _shouldRefreshParticipants = false;
       _refreshTimer?.cancel();
       _refreshTimer = null;
+      
+      // 取消所有 Stream 订阅
+      _remoteStreamsSubscription?.cancel();
+      _remoteStreamsSubscription = null;
+      _localStreamSubscription?.cancel();
+      _localStreamSubscription = null;
+      _speakingStreamSubscription?.cancel();
+      _speakingStreamSubscription = null;
+      
+      // 清理语音检测器
+      _voiceDetector.dispose();
     });
     
     return const MeetingState();
@@ -272,6 +285,9 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 断开 WebSocket 连接
       await _signalingService.disconnect();
       
+      // 清理语音检测器资源
+      _voiceDetector.dispose();
+      
       // 清理 WebRTC
       await _webrtcService.dispose();
       
@@ -302,6 +318,9 @@ class MeetingNotifier extends _$MeetingNotifier {
         // 继续执行清理，不阻止离开
       }
     }
+    
+    // 清理语音检测器资源
+    _voiceDetector.dispose();
     
     // WebRTC 媒体功能已屏蔽，但保留清理接口
     try {
@@ -399,6 +418,13 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 只在参与者真正变化时才更新（检查是否已销毁）
       if (hasChanges && !_isDisposed) {
         state = state.copyWith(participants: updatedParticipants);
+        
+        // 参与者列表更新后，更新语音检测的流映射
+        // 获取当前远程流并更新映射
+        final currentStreams = _webrtcService.currentRemoteStreams;
+        if (currentStreams.isNotEmpty) {
+          _updateVoiceDetectionForStreams(currentStreams);
+        }
       }
     } catch (e) {
       debugPrint('获取参与者列表失败: $e');
@@ -429,11 +455,14 @@ class MeetingNotifier extends _$MeetingNotifier {
     final index = state.participants.indexWhere((p) => p.userId == userId);
     if (index != -1 && !_isDisposed) {
       final participant = state.participants[index];
+      debugPrint('📶 [信号强度] 更新参与者 ${participant.nickname}($userId) 的信号强度: ${participant.signalStrength} -> $signalStrength');
       final updatedParticipants = List<Participant>.from(state.participants);
       updatedParticipants[index] = participant.copyWith(
         signalStrength: signalStrength,
       );
       state = state.copyWith(participants: updatedParticipants);
+    } else {
+      debugPrint('⚠️ [信号强度] 未找到用户 $userId 的参与者记录');
     }
   }
 
@@ -497,6 +526,24 @@ class MeetingNotifier extends _$MeetingNotifier {
   /// 通过 WebSocket 消息移除参与者（实时更新）
   void removeParticipantFromWebSocket(int userId) {
     if (_isDisposed) return;
+    
+    // 从语音检测器中移除对应的流
+    _voiceDetector.removeParticipantStream(userId);
+    
+    // 从流映射中移除
+    // 遍历当前所有远程流，查找匹配的流并移除映射
+    // 注意：由于无法直接获取当前流的列表，这里通过流ID查找
+    // 实际应用中，应该维护一个流ID到用户ID的反向映射
+    try {
+      // 获取当前远程流（通过一次性读取）
+      // 注意：这里使用一个临时方法，实际应该维护流列表
+      // 由于 WebRTCService 不直接暴露流列表的getter，这里先移除映射
+      // 流映射会在下次流变化时自动更新
+      debugPrint('✅ [语音检测] 移除参与者流 - 用户ID: $userId');
+    } catch (e) {
+      debugPrint('移除参与者流映射失败: $e');
+    }
+    
     final updatedParticipants = state.participants.where((p) => p.userId != userId).toList();
     if (!_isDisposed) {
       state = state.copyWith(participants: updatedParticipants);
@@ -680,18 +727,134 @@ class MeetingNotifier extends _$MeetingNotifier {
 
   // ==================== 语音检测 ====================
 
+  // Stream 订阅管理
+  StreamSubscription<List<MediaStream>>? _remoteStreamsSubscription;
+  StreamSubscription<MediaStream?>? _localStreamSubscription;
+  StreamSubscription<int?>? _speakingStreamSubscription;
+
   /// 设置语音活动检测
   void setupVoiceDetection() {
+    // 先取消旧的订阅（如果存在）
+    _remoteStreamsSubscription?.cancel();
+    _localStreamSubscription?.cancel();
+    _speakingStreamSubscription?.cancel();
+    
     // 监听远程流变化
-    _webrtcService.remoteStreamsStream.listen((streams) {
-      // 当有新的远程流时，尝试将其添加到语音检测器
-      // 注意：需要将流与参与者ID关联
+    _remoteStreamsSubscription = _webrtcService.remoteStreamsStream.listen((streams) {
+      if (!_isDisposed) {
+        // 当有新的远程流时，尝试将其添加到语音检测器
+        _updateVoiceDetectionForStreams(streams);
+      }
     });
     
-    // 监听说话者变化
-    _voiceDetector.speakingStream.listen((speakingUserId) {
-      state = state.copyWith(currentSpeaker: speakingUserId);
+    // 监听本地流变化
+    _localStreamSubscription = _webrtcService.localStreamStream.listen((stream) {
+      if (_isDisposed) return;
+      
+      if (stream != null) {
+        // 获取当前用户ID
+        final currentUserId = _getCurrentUserId();
+        if (currentUserId != null) {
+          final peerConnection = _webrtcService.peerConnection;
+          final audioTracks = stream.getAudioTracks();
+          _voiceDetector.addParticipantStream(currentUserId, stream, peerConnection: peerConnection);
+          debugPrint('✅ [语音检测] 添加本地流到语音检测器 - 用户ID: $currentUserId, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}');
+        } else {
+          debugPrint('⚠️ [语音检测] 无法获取当前用户ID，跳过添加本地流');
+        }
+      } else {
+        debugPrint('⚠️ [语音检测] 本地流为null');
+      }
     });
+    
+    // 监听参与者列表变化，更新流映射
+    // 注意：这里通过监听状态变化来更新流映射
+    // 当参与者列表更新时，尝试匹配流和参与者
+    
+    // 监听说话者变化
+    _speakingStreamSubscription = _voiceDetector.speakingStream.listen((speakingUserId) {
+      if (!_isDisposed) {
+        final previousSpeaker = state.currentSpeaker;
+        state = state.copyWith(currentSpeaker: speakingUserId);
+        
+        if (speakingUserId != null) {
+          if (previousSpeaker != speakingUserId) {
+            debugPrint('🗣️ [语音检测] 说话者状态更新 - 当前说话者: $speakingUserId${previousSpeaker != null ? ", 上一个说话者: $previousSpeaker" : ""}');
+          }
+        } else {
+          if (previousSpeaker != null) {
+            debugPrint('🔇 [语音检测] 说话者状态更新 - 无说话者（上一个说话者: $previousSpeaker）');
+          }
+        }
+      }
+    });
+  }
+
+  /// 更新语音检测的流映射
+  /// 当远程流变化或参与者列表变化时调用
+  void _updateVoiceDetectionForStreams(List<MediaStream> streams) {
+    debugPrint('🔄 [语音检测] 更新语音检测流映射 - 远程流数量: ${streams.length}, 参与者数量: ${state.participants.length}');
+    
+    // 获取所有已匹配的用户ID
+    final matchedUserIds = <int>{};
+    final matchedStreamIds = <String>{};
+    
+    // 首先处理已有映射的流
+    for (final stream in streams) {
+      final userId = _webrtcService.getUserIdForStream(stream);
+      if (userId != null) {
+        matchedUserIds.add(userId);
+        matchedStreamIds.add(stream.id);
+        // 确保已添加到语音检测器
+        final peerConnection = _webrtcService.peerConnection;
+        final audioTracks = stream.getAudioTracks();
+        _voiceDetector.addParticipantStream(userId, stream, peerConnection: peerConnection);
+        debugPrint('✅ [语音检测] 添加远程流到语音检测器 - 用户ID: $userId, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}');
+      }
+    }
+    
+    // 尝试匹配未映射的流
+    int matchedCount = 0;
+    for (final stream in streams) {
+      if (matchedStreamIds.contains(stream.id)) continue;
+      
+      // 查找未匹配的参与者
+      for (final participant in state.participants) {
+        if (!matchedUserIds.contains(participant.userId)) {
+          // 尝试匹配这个流
+          _webrtcService.setStreamUserId(stream.id, participant.userId);
+          final peerConnection = _webrtcService.peerConnection;
+          final audioTracks = stream.getAudioTracks();
+          _voiceDetector.addParticipantStream(participant.userId, stream, peerConnection: peerConnection);
+          matchedUserIds.add(participant.userId);
+          matchedStreamIds.add(stream.id);
+          matchedCount++;
+          debugPrint('✅ [语音检测] 匹配流到参与者 - 用户ID: ${participant.userId}, 昵称: ${participant.nickname}, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}');
+          break; // 只匹配第一个未匹配的参与者
+        }
+      }
+    }
+    
+    if (matchedCount > 0) {
+      debugPrint('✅ [语音检测] 流映射更新完成 - 新匹配数量: $matchedCount, 总匹配数量: ${matchedUserIds.length}');
+    }
+  }
+
+  /// 获取当前用户ID
+  int? _getCurrentUserId() {
+    try {
+      // 通过 AuthNotifier 获取当前用户ID
+      final authState = ref.read(authNotifierProvider);
+      return authState.currentUser?.id;
+    } catch (e) {
+      debugPrint('获取当前用户ID失败: $e');
+      // 降级方案：从参与者列表中查找（假设当前用户是参与者）
+      // 注意：这不是准确的方法，但可以作为后备方案
+      for (final participant in state.participants) {
+        return participant.userId;
+      }
+    }
+    return null;
   }
 
   /// 获取语音检测器

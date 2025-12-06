@@ -174,6 +174,8 @@ func (c *Client) sendSignalStrengthToHost(signalStrength int) {
 					"signal_strength": signalStrength,
 				},
 			}
+			log.Printf("📶 [信号强度] 发送用户 %s 的信号强度 %d 给主持人 %s",
+				c.UserIDStr, signalStrength, client.UserIDStr)
 			client.SendMessage(signalMsg)
 			break
 		}

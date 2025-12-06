@@ -12,9 +12,17 @@ class WebRTCService {
   MediaStream? _localStream;
   final List<MediaStream> _remoteStreams = [];
   
+  // 流与用户ID的映射关系
+  // 注意：由于WebRTC的流ID可能不直接包含用户ID，需要通过其他方式建立映射
+  // 这里使用流ID作为key，用户ID作为value
+  final Map<String, int> _streamToUserIdMap = {};
+  
   // 远程流控制器
   final _remoteStreamController = StreamController<List<MediaStream>>.broadcast();
   Stream<List<MediaStream>> get remoteStreamsStream => _remoteStreamController.stream;
+  
+  /// 获取当前所有远程流（用于同步访问）
+  List<MediaStream> get currentRemoteStreams => List.from(_remoteStreams);
 
   // 本地流控制器
   final _localStreamController = StreamController<MediaStream?>.broadcast();
@@ -130,13 +138,31 @@ class WebRTCService {
     _peerConnection!.onTrack = (RTCTrackEvent event) {
       if (event.streams.isNotEmpty) {
         final stream = event.streams[0];
+        final track = event.track;
+        
         // 检查流是否已经存在，避免重复添加
         if (!_remoteStreams.contains(stream)) {
           _remoteStreams.add(stream);
+          
+          // 记录收到的音频/视频流
+          final audioTracks = stream.getAudioTracks();
+          final videoTracks = stream.getVideoTracks();
+          
+          if (track.kind == 'audio') {
+            debugPrint('📥 [音频接收] 收到远程音频流 - 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 音频轨道数: ${audioTracks.length}');
+          } else if (track.kind == 'video') {
+            debugPrint('📥 [视频接收] 收到远程视频流 - 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 视频轨道数: ${videoTracks.length}');
+          } else {
+            debugPrint('📥 [媒体接收] 收到远程媒体流 - 流ID: ${stream.id}, 轨道类型: ${track.kind}, 轨道ID: ${track.id}');
+          }
+          
           // 延迟通知，避免频繁触发
           Future.delayed(const Duration(milliseconds: 100), () {
             _remoteStreamController.add(List.from(_remoteStreams));
+            debugPrint('📥 [音频接收] 远程流已添加到列表 - 流ID: ${stream.id}, 当前远程流总数: ${_remoteStreams.length}');
           });
+        } else {
+          debugPrint('📥 [音频接收] 远程流已存在，跳过添加 - 流ID: ${stream.id}');
         }
       }
     };
@@ -163,20 +189,34 @@ class WebRTCService {
         'video': false, // 不获取视频
       };
 
+      debugPrint('📤 [音频传输] 开始获取本地媒体流 - 音频约束: ${constraints['audio']}');
+      
       _localStream = await navigator.mediaDevices.getUserMedia(constraints);
 
       if (_localStream == null) {
+        debugPrint('❌ [音频传输] 获取本地媒体流失败 - 流为null');
         throw Exception('无法获取音频流：设备可能不可用或权限被拒绝');
       }
+      
+      debugPrint('✅ [音频传输] 成功获取本地媒体流 - 流ID: ${_localStream!.id}');
 
       // 将本地流添加到 PeerConnection
+      final audioTracks = _localStream!.getAudioTracks();
+      final videoTracks = _localStream!.getVideoTracks();
+      
+      debugPrint('📤 [音频传输] 开始传输本地音频流 - 流ID: ${_localStream!.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}');
+      
       _localStream!.getTracks().forEach((track) {
         _peerConnection!.addTrack(track, _localStream!);
+        if (track.kind == 'audio') {
+          debugPrint('📤 [音频传输] 添加音频轨道到PeerConnection - 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}');
+        }
       });
 
       // 延迟通知，避免频繁触发
       Future.delayed(const Duration(milliseconds: 100), () {
         _localStreamController.add(_localStream);
+        debugPrint('📤 [音频传输] 本地音频流已准备就绪 - 流ID: ${_localStream!.id}');
       });
     } catch (e) {
       // 详细错误处理
@@ -338,28 +378,45 @@ class WebRTCService {
 
   /// 切换静音
   Future<void> toggleMute() async {
-    if (_localStream == null) return;
+    if (_localStream == null) {
+      debugPrint('⚠️ [音频传输] 切换静音失败 - 本地流不存在');
+      return;
+    }
 
     final audioTracks = _localStream!.getAudioTracks();
     if (audioTracks.isNotEmpty) {
       final audioTrack = audioTracks.first;
       final currentEnabled = audioTrack.enabled;
-      audioTrack.enabled = !currentEnabled;
+      final newEnabled = !currentEnabled;
+      audioTrack.enabled = newEnabled;
+      
+      debugPrint('📤 [音频传输] 切换麦克风状态 - 轨道ID: ${audioTrack.id}, 从 ${currentEnabled ? "开启" : "静音"} 切换到 ${newEnabled ? "开启" : "静音"}');
+      
       _signalingService.sendMuteStatus(!currentEnabled);
+    } else {
+      debugPrint('⚠️ [音频传输] 切换静音失败 - 没有音频轨道');
     }
   }
 
   /// 强制静音（被主持人禁言时调用）
   Future<void> forceMute() async {
-    if (_localStream == null) return;
+    if (_localStream == null) {
+      debugPrint('⚠️ [音频传输] 强制静音失败 - 本地流不存在');
+      return;
+    }
 
     final audioTracks = _localStream!.getAudioTracks();
     if (audioTracks.isNotEmpty) {
       final audioTrack = audioTracks.first;
       if (audioTrack.enabled) {
         audioTrack.enabled = false;
+        debugPrint('🔇 [音频传输] 强制静音 - 轨道ID: ${audioTrack.id}, 原因: 被主持人禁言');
         // 不发送信令消息，因为这是被主持人强制禁言的
+      } else {
+        debugPrint('🔇 [音频传输] 已处于静音状态 - 轨道ID: ${audioTrack.id}');
       }
+    } else {
+      debugPrint('⚠️ [音频传输] 强制静音失败 - 没有音频轨道');
     }
   }
 
@@ -403,6 +460,31 @@ class WebRTCService {
     return videoTracks.first.enabled == true;
   }
 
+  /// 获取 RTCPeerConnection（用于语音检测）
+  RTCPeerConnection? get peerConnection => _peerConnection;
+
+  /// 设置流与用户ID的映射关系
+  /// [streamId] 流的ID
+  /// [userId] 用户ID
+  void setStreamUserId(String streamId, int userId) {
+    _streamToUserIdMap[streamId] = userId;
+    debugPrint('设置流与用户ID映射 - 流ID: $streamId, 用户ID: $userId');
+  }
+
+  /// 获取流对应的用户ID
+  /// [stream] 媒体流
+  /// 返回用户ID，如果未找到则返回null
+  int? getUserIdForStream(MediaStream stream) {
+    return _streamToUserIdMap[stream.id];
+  }
+
+  /// 移除流与用户ID的映射关系
+  /// [streamId] 流的ID
+  void removeStreamUserId(String streamId) {
+    _streamToUserIdMap.remove(streamId);
+    debugPrint('移除流与用户ID映射 - 流ID: $streamId');
+  }
+
   /// 清理资源
   Future<void> dispose() async {
     await _localStream?.dispose();
@@ -419,6 +501,9 @@ class WebRTCService {
     // 清理缓存的 candidates
     _pendingCandidates.clear();
     _remoteDescriptionSet = false;
+
+    // 清理流与用户ID的映射
+    _streamToUserIdMap.clear();
 
     await _remoteStreamController.close();
     await _localStreamController.close();

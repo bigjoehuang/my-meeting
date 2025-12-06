@@ -201,6 +201,8 @@ func (c *Client) handleOffer(message *Message) {
 								"signal_strength": quality.SignalStrength,
 							},
 						}
+						log.Printf("📶 [信号强度] 发送给用户 %s 的信号强度: %d (丢包率: %.2f%%, RTT: %dms, 抖动: %dms)",
+							c.UserIDStr, quality.SignalStrength, quality.PacketLossRate*100, quality.RTT, quality.Jitter)
 						c.SendMessage(signalMsg)
 						
 						// 2. 发送给主持人（如果当前用户不是主持人）
