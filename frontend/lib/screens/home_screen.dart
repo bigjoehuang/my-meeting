@@ -121,11 +121,13 @@ class HomeScreen extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const CreateMeetingScreen()),
-                        );
-                      },
+                      onPressed: meetingProvider.isInMeeting
+                          ? null
+                          : () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const CreateMeetingScreen()),
+                              );
+                            },
                       icon: const Icon(Icons.add_circle_outline, size: 20),
                       label: const Text('创建会议', style: TextStyle(fontSize: 16)),
                       style: ElevatedButton.styleFrom(
@@ -133,15 +135,18 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  
                   const SizedBox(height: 18),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const JoinMeetingScreen()),
-                        );
-                      },
+                      onPressed: meetingProvider.isInMeeting
+                          ? null
+                          : () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const JoinMeetingScreen()),
+                              );
+                            },
                       icon: const Icon(Icons.login, size: 20),
                       label: const Text('加入会议', style: TextStyle(fontSize: 16)),
                       style: OutlinedButton.styleFrom(
