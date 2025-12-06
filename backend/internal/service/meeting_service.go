@@ -275,7 +275,7 @@ func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string)
 		return nil, err
 	}
 
-	// Check if user is already in another active meeting
+	// Check if user is already in this meeting
 	existingParticipant, err := s.meetingRepo.GetActiveParticipantByUserID(userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check existing participation: %w", err)
@@ -286,8 +286,14 @@ func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string)
 		return existingParticipant, nil
 	}
 
+	// Check if user is already in another active meeting (excluding current meeting)
+	otherParticipant, err := s.meetingRepo.GetActiveParticipantByUserIDExcludingMeeting(userID, meeting.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check existing participation: %w", err)
+	}
+
 	// If user is already in a different meeting, return error to let frontend handle confirmation
-	if existingParticipant != nil {
+	if otherParticipant != nil {
 		return nil, fmt.Errorf("user is already in another meeting")
 	}
 
@@ -317,16 +323,25 @@ func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string)
 // GetUserActiveMeeting retrieves the active meeting that a user is currently in
 // Returns the meeting if user is in an active meeting, nil if not in any meeting
 func (s *meetingService) GetUserActiveMeeting(userID int64) (*model.Meeting, error) {
+	// 记录传入的userID，用于调试
+	fmt.Printf("[DEBUG] GetUserActiveMeeting service: received userID = %d, calling GetByID\n", userID)
+	
 	// 验证用户是否存在
 	user, err := s.userRepo.GetByID(userID)
 	if err != nil {
+		fmt.Printf("[DEBUG] GetUserActiveMeeting service: GetByID error for userID = %d: %v\n", userID, err)
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
 	if user == nil {
+		fmt.Printf("[DEBUG] GetUserActiveMeeting service: user not found for userID = %d\n", userID)
 		return nil, ErrUserNotFound
 	}
-
+	fmt.Printf("[DEBUG] GetUserActiveMeeting service: user found, ID = %d, calling GetActiveParticipantByUserID with userID = %d\n", user.ID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user: %w", err)
+	}
 	participant, err := s.meetingRepo.GetActiveParticipantByUserID(userID)
+	fmt.Printf("[DEBUG] GetUserActiveMeeting service: GetActiveParticipantByUserID called with userID = %d\n", userID)
 	if err != nil {
 		return nil, err
 	}

@@ -297,6 +297,9 @@ func (h *MeetingHandler) GetUserActiveMeeting(c *gin.Context) {
 		return
 	}
 	userID := getUserID(c)
+	
+	// 记录从context获取的userID，用于调试
+	fmt.Printf("[DEBUG] GetUserActiveMeeting handler: userID from context = %d, path = %s\n", userID, c.Request.URL.Path)
 
 	meeting, err := h.meetingService.GetUserActiveMeeting(userID)
 	if err != nil {

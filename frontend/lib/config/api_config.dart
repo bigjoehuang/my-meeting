@@ -4,7 +4,7 @@ class ApiConfig {
   // 注意：在 iPhone 上测试时，需要将 localhost 替换为 Mac 的 IP 地址
   // 例如：http://192.168.0.108:8080
   // 获取 Mac IP 地址：ifconfig | grep "inet " | grep -v 127.0.0.1
-  static const String defaultBaseUrl = 'http://192.168.0.39:8080';
+  static const String defaultBaseUrl = 'http://192.168.0.103:8080';
   
   // 当前服务器地址（从设置中读取，如果未设置则使用默认值）
   static String _baseUrl = defaultBaseUrl;

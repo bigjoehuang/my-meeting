@@ -29,6 +29,7 @@ type MeetingRepository interface {
 	GetParticipantsWithUsers(meetingID int64) ([]*ParticipantWithUser, error)
 	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
 	GetActiveParticipantByUserID(userID int64) (*model.MeetingParticipant, error)
+	GetActiveParticipantByUserIDExcludingMeeting(userID int64, excludeMeetingID int64) (*model.MeetingParticipant, error)
 	RemoveParticipant(id int64) error
 	UpdateParticipant(participant *model.MeetingParticipant) error
 	UpdateHostUserID(meetingID int64, newHostUserID int64) error
@@ -270,6 +271,28 @@ func (r *meetingRepository) GetActiveParticipantByUserID(userID int64) (*model.M
 		Select("meeting_participants.*").
 		Joins("INNER JOIN meetings ON meeting_participants.meeting_id = meetings.id").
 		Where("meeting_participants.user_id = ? AND meeting_participants.is_active = ? AND meetings.is_active = ?", userID, true, true).
+		Order("meeting_participants.join_time DESC").
+		Limit(1).
+		First(&participant).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &participant, nil
+}
+
+// GetActiveParticipantByUserIDExcludingMeeting retrieves the active participant record for a user
+// excluding the specified meeting ID. This is useful when checking if a user is in another meeting
+// when trying to join a specific meeting.
+// Returns the participant if user is in another active meeting, nil if not in any other meeting
+func (r *meetingRepository) GetActiveParticipantByUserIDExcludingMeeting(userID int64, excludeMeetingID int64) (*model.MeetingParticipant, error) {
+	var participant model.MeetingParticipant
+	err := r.db.Table("meeting_participants").
+		Select("meeting_participants.*").
+		Joins("INNER JOIN meetings ON meeting_participants.meeting_id = meetings.id").
+		Where("meeting_participants.user_id = ? AND meeting_participants.meeting_id != ? AND meeting_participants.is_active = ? AND meetings.is_active = ?", userID, excludeMeetingID, true, true).
 		Order("meeting_participants.join_time DESC").
 		Limit(1).
 		First(&participant).Error

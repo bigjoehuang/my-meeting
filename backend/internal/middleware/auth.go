@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -66,6 +67,9 @@ func AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
+		// 调试日志：记录从token解析出的user_id
+		fmt.Printf("[DEBUG] AuthMiddleware: parsed userID from token = %d, username = %s, path = %s\n", claims.UserID, claims.Username, c.Request.URL.Path)
+		
 		// Set user information in context
 		c.Set("user_id", claims.UserID)
 		c.Set("username", claims.Username)

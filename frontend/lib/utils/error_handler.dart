@@ -84,7 +84,7 @@ class ErrorHandler {
           case DioExceptionType.cancel:
             return '请求已取消';
           case DioExceptionType.connectionError:
-            return '网络连接失败，请检查网络设置';
+            return '无法连接到服务器，请检查服务器配置是否正确（设置页面可配置服务器地址）';
           default:
             return defaultMessage;
         }
@@ -142,7 +142,7 @@ class ErrorHandler {
         lowerError.contains('网络') ||
         lowerError.contains('connection') ||
         lowerError.contains('连接')) {
-      return '网络连接失败，请检查网络设置';
+      return '无法连接到服务器，请检查服务器配置是否正确（设置页面可配置服务器地址）';
     }
     
     // 超时错误

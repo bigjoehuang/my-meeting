@@ -2,9 +2,11 @@ package app
 
 import (
 	"meeting-app/internal/config"
+	appLogger "meeting-app/internal/logger"
 	"meeting-app/internal/repository"
 
 	"gorm.io/gorm"
+	gormLogger "gorm.io/gorm/logger"
 )
 
 // Database holds all the database connections and repositories
@@ -28,6 +30,11 @@ func InitDatabase() (*Database, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	// 配置 GORM logger 以显示 SQL 语句
+	// 使用 Info 级别显示所有 SQL 查询
+	gormLoggerInstance := appLogger.NewGormLogger(gormLogger.Info)
+	gormDB.Logger = gormLoggerInstance.LogMode(gormLogger.Info)
 
 	// Initialize repositories with GORM DB
 	userRepo := repository.NewUserRepository(gormDB)

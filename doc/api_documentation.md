@@ -184,7 +184,7 @@ Authorization: Bearer {token}
 }
 ```
 
-## 5. 邀请码接口
+# 5. 邀请码接口
 
 ### 5.1 验证邀请码
 
