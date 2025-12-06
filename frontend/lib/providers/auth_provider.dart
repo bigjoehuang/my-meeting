@@ -31,6 +31,7 @@ class AuthProvider with ChangeNotifier {
 
   /// 登录
   Future<bool> login(String username, String password) async {
+    debugPrint('🔐 [用户操作] 开始登录 - 用户名: $username');
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -51,12 +52,14 @@ class AuthProvider with ChangeNotifier {
       await _authService.saveLoginInfo(response.token, user);
       _currentUser = user;
       _isLoading = false;
+      debugPrint('✅ [用户操作] 登录成功 - 用户ID: ${user.id}, 用户名: ${user.username}, 昵称: ${user.nickname}');
       notifyListeners();
       return true;
     } catch (e) {
       // 使用错误处理工具获取友好的错误消息
       _error = ErrorHandler.getFriendlyMessage(e, '登录失败，请检查用户名和密码');
       _isLoading = false;
+      debugPrint('❌ [用户操作] 登录失败 - 用户名: $username, 错误: $e');
       notifyListeners();
       return false;
     }

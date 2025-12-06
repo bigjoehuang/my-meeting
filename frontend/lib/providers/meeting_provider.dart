@@ -49,6 +49,7 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
 
   /// 创建会议
   Future<Meeting?> createMeeting(String title, {String description = '', int maxParticipants = 100}) async {
+    debugPrint('📝 [用户操作] 开始创建会议 - 标题: $title, 描述: $description, 最大参与者: $maxParticipants');
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -63,12 +64,14 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
       );
 
       _currentMeeting = meeting;
+      debugPrint('📋 [用户操作] 会议创建成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}, 会议UUID: ${meeting.meetingId}');
       
       // 自动创建邀请码
       try {
         _currentInvitation = await _apiService.createInvitation(meeting.id);
+        debugPrint('🎫 [用户操作] 邀请码创建成功 - 会议ID: ${meeting.id}, 邀请码: ${_currentInvitation?.inviteCode}');
       } catch (e) {
-        debugPrint('创建邀请码失败: $e');
+        debugPrint('⚠️ [用户操作] 创建邀请码失败: $e');
         // 不阻止会议创建，邀请码可以稍后手动创建
       }
       
@@ -78,6 +81,7 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
     } catch (e) {
       _error = ErrorHandler.getFriendlyMessage(e, '创建会议失败，请稍后重试');
       _isLoading = false;
+      debugPrint('❌ [用户操作] 创建会议失败 - 标题: $title, 错误: $e');
       notifyListeners();
       return null;
     }
@@ -85,8 +89,10 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
 
   /// 创建会议并自动加入（用于创建会议后直接进入）
   Future<bool> createAndJoinMeeting(String title, {String description = '', int maxParticipants = 100}) async {
+    debugPrint('🚀 [用户操作] 开始创建会议并自动加入 - 标题: $title');
     final meeting = await createMeeting(title, description: description, maxParticipants: maxParticipants);
     if (meeting == null) {
+      debugPrint('❌ [用户操作] 创建会议并自动加入失败 - 会议创建失败');
       return false;
     }
 
@@ -117,10 +123,12 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
       await loadParticipants();
       
       _isInMeeting = true;
+      debugPrint('✅ [用户操作] 创建会议并自动加入成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}');
       notifyListeners();
       return true;
     } catch (e) {
       _error = ErrorHandler.getFriendlyMessage(e, '创建并加入会议失败，请稍后重试');
+      debugPrint('❌ [用户操作] 创建会议并自动加入失败 - 会议ID: ${meeting.id}, 错误: $e');
       notifyListeners();
       return false;
     }
@@ -128,6 +136,7 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
 
   /// 加入会议（只需要邀请码）
   Future<bool> joinMeeting(String inviteCode) async {
+    debugPrint('🚪 [用户操作] 开始加入会议 - 邀请码: $inviteCode');
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -136,6 +145,7 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
       // 通过 API 加入会议（只需要邀请码）
       final meeting = await _apiService.joinMeeting(inviteCode);
       _currentMeeting = meeting;
+      debugPrint('📋 [用户操作] 会议信息获取成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}, 会议UUID: ${meeting.meetingId}');
 
       // 连接到信令服务器
       await _signalingService.connect(meeting.meetingId);
@@ -174,11 +184,13 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
       
       _isInMeeting = true;
       _isLoading = false;
+      debugPrint('✅ [用户操作] 加入会议成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}');
       notifyListeners();
       return true;
     } catch (e) {
       _error = ErrorHandler.getFriendlyMessage(e, '操作失败，请稍后重试');
       _isLoading = false;
+      debugPrint('❌ [用户操作] 加入会议失败 - 邀请码: $inviteCode, 错误: $e');
       notifyListeners();
       return false;
     }
@@ -291,12 +303,17 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
   /// 切换静音
   /// 返回 true 表示成功切换，false 表示被阻止（被禁言时尝试开启麦克风）
   Future<bool> toggleMute({int? currentUserId}) async {
+    final currentMutedState = _webrtcService.isMuted;
+    final newMutedState = !currentMutedState;
+    debugPrint('🎤 [用户操作] 切换麦克风 - 用户ID: $currentUserId, 当前状态: ${currentMutedState ? "静音" : "开启"}, 目标状态: ${newMutedState ? "静音" : "开启"}');
+    
     // 检测是否被主持人禁言
     if (currentUserId != null && isMutedByHost(currentUserId)) {
       // 如果当前是静音状态（isMuted == true），说明用户想开启麦克风
       // 被禁言时不能自己开启麦克风，应该阻止
       if (_webrtcService.isMuted) {
         // 被禁言时不能开启麦克风
+        debugPrint('⚠️ [用户操作] 切换麦克风被阻止 - 用户ID: $currentUserId, 原因: 已被主持人禁言，无法开启麦克风');
         return false;
       }
       // 如果当前不是静音状态（isMuted == false），说明用户想关闭麦克风
@@ -304,6 +321,7 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
     }
     
     await _webrtcService.toggleMute();
+    debugPrint('✅ [用户操作] 切换麦克风成功 - 用户ID: $currentUserId, 新状态: ${newMutedState ? "静音" : "开启"}');
     notifyListeners();
     return true;
   }

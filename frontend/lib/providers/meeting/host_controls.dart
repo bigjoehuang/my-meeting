@@ -24,13 +24,18 @@ mixin HostControlsMixin on ChangeNotifier, ParticipantManagerMixin {
       return false;
     }
 
+    final action = isMuted ? '禁言' : '解除禁言';
+    debugPrint('🔇 [用户操作] 主持人$action - 会议ID: ${currentMeeting!.id}, 目标用户ID: $userId, 操作: $action');
+    
     try {
       await apiService.controlParticipantMute(currentMeeting!.id, userId, isMuted);
       // 立即更新本地状态（标记为被主持人控制）
       updateParticipantMuteStatus(userId, isMuted, byHost: true);
+      debugPrint('✅ [用户操作] 主持人$action成功 - 会议ID: ${currentMeeting!.id}, 目标用户ID: $userId');
       return true;
     } catch (e) {
       setError(ErrorHandler.getFriendlyMessage(e, '控制麦克风失败'));
+      debugPrint('❌ [用户操作] 主持人$action失败 - 会议ID: ${currentMeeting!.id}, 目标用户ID: $userId, 错误: $e');
       notifyListeners();
       return false;
     }

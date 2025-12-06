@@ -4,8 +4,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/google/uuid"
 	"meeting-app/internal/model"
+
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -104,7 +105,7 @@ func (r *meetingRepository) GetMeetingByMeetingID(meetingID string) (*model.Meet
 func (r *meetingRepository) UpdateMeeting(meeting *model.Meeting) error {
 	result := r.db.Model(meeting).Updates(map[string]interface{}{
 		"title":            meeting.Title,
-		"description":     meeting.Description,
+		"description":      meeting.Description,
 		"max_participants": meeting.MaxParticipants,
 	})
 	if result.Error != nil {
@@ -132,7 +133,7 @@ func (r *meetingRepository) DeleteMeeting(id int64) error {
 func (r *meetingRepository) EndMeeting(id int64) error {
 	now := time.Now()
 	result := r.db.Model(&model.Meeting{}).Where("id = ?", id).Updates(map[string]interface{}{
-		"end_time":  now,
+		"end_time":   now,
 		"is_active":  false,
 		"updated_at": now,
 	})
@@ -338,7 +339,7 @@ func (r *meetingRepository) UpdateHostUserID(meetingID int64, newHostUserID int6
 	now := time.Now()
 	result := r.db.Model(&model.Meeting{}).Where("id = ?", meetingID).Updates(map[string]interface{}{
 		"host_user_id": newHostUserID,
-		"updated_at":    now,
+		"updated_at":   now,
 	})
 	if result.Error != nil {
 		return result.Error

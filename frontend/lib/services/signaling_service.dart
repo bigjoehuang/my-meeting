@@ -198,13 +198,16 @@ class SignalingService {
   }
 
   /// 发送静音状态
-  void sendMuteStatus(bool isMuted) {
+  /// [isMuted] 是否静音
+  /// [byHost] 是否由主持人操作，默认为 false（用户自己操作）
+  void sendMuteStatus(bool isMuted, {bool byHost = false}) {
     sendMessage(SignalingMessage(
       type: SignalingMessageType.mute,
       from: _authService.currentUser?.id.toString() ?? '',
       meetingId: _connection.meetingId,
       data: {
         'muted': isMuted,
+        'by_host': byHost, // 明确标识是否为主持人操作
       },
     ));
   }
