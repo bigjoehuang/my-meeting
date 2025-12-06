@@ -3,139 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
-import 'package:share_plus/share_plus.dart';
 import '../models/meeting.dart';
 import '../providers/meeting_provider.dart';
 import '../providers/auth_provider.dart';
-import '../services/signaling_service.dart';
 import '../services/signaling/signaling_messages.dart';
 import '../services/network_service.dart';
 import '../models/message.dart';
-import '../widgets/avatar_widget.dart';
-import '../widgets/emoji_picker_widget.dart';
-import '../widgets/signal_strength_widget.dart';
 import 'meeting/chat_area.dart';
 import 'meeting/participants_area.dart';
 import 'meeting/control_bar.dart';
 import 'meeting/meeting_info_dialog.dart';
-import 'meeting/meeting_screen_utils.dart';
-
-/// 等待界面（独立的 Widget，避免频繁重建）
-class _WaitingView extends StatelessWidget {
-  const _WaitingView();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          CircularProgressIndicator(color: Colors.white),
-          SizedBox(height: 16),
-          Text(
-            '等待其他参与者加入...',
-            style: TextStyle(color: Colors.white),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// AppBar（独立的 Widget，避免频繁重建）
-class _MeetingAppBar extends StatelessWidget implements PreferredSizeWidget {
-  final String meetingTitle;
-  final String? startTimeText; // 改为显示开始时间
-  final bool showParticipants;
-  final bool showChat;
-  final int unreadMessageCount;
-  final VoidCallback onToggleParticipants;
-  final VoidCallback onToggleChat;
-  final VoidCallback onShowInfo;
-
-  const _MeetingAppBar({
-    required this.meetingTitle,
-    this.startTimeText,
-    required this.showParticipants,
-    required this.showChat,
-    required this.unreadMessageCount,
-    required this.onToggleParticipants,
-    required this.onToggleChat,
-    required this.onShowInfo,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AppBar(
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(meetingTitle),
-          if (startTimeText != null)
-            Text(
-              startTimeText!,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.normal,
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.info_outline),
-          // 移除 tooltip 避免 ticker 冲突
-          onPressed: onShowInfo,
-        ),
-        // 参与者列表现在在主界面显示，不需要切换按钮
-        // IconButton(
-        //   icon: Icon(showParticipants ? Icons.people : Icons.people_outline),
-        //   onPressed: onToggleParticipants,
-        // ),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            IconButton(
-              icon: Icon(showChat ? Icons.chat_bubble : Icons.chat_bubble_outline),
-              // 移除 tooltip 避免 ticker 冲突
-              onPressed: onToggleChat,
-            ),
-            // 未读消息角标
-            if (unreadMessageCount > 0 && !showChat)
-              Positioned(
-                right: 8,
-                top: 8,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    shape: BoxShape.circle,
-                  ),
-                  constraints: const BoxConstraints(
-                    minWidth: 16,
-                    minHeight: 16,
-                  ),
-                  child: Text(
-                    unreadMessageCount > 99 ? '99+' : unreadMessageCount.toString(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
-}
+import 'meeting/meeting_app_bar.dart';
 
 /// 会议界面（包含视频和聊天）
 class MeetingScreen extends StatefulWidget {
@@ -1026,22 +904,22 @@ class _MeetingScreenState extends State<MeetingScreen> {
         
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('消息发送失败'),
-            duration: const Duration(seconds: 2),
-            backgroundColor: Colors.red,
-            action: SnackBarAction(
-              label: '重试',
-              textColor: Colors.white,
-              onPressed: () {
-                _retrySendMessage(tempId);
-              },
+            SnackBar(
+              content: const Text('消息发送失败'),
+              duration: const Duration(seconds: 2),
+              backgroundColor: Colors.red,
+              action: SnackBarAction(
+                label: '重试',
+                textColor: Colors.white,
+                onPressed: () {
+                  _retrySendMessage(tempId);
+                },
+              ),
             ),
-          ),
-        );
+          );
+        }
       }
     }
-    
   }
 
   /// 结束会议（仅主持人）
@@ -1236,96 +1114,96 @@ class _MeetingScreenState extends State<MeetingScreen> {
         children: [
           // 主内容
           Scaffold(
-            appBar: _MeetingAppBar(
-        meetingTitle: widget.meeting.title,
-        startTimeText: _startTimeText,
-        showParticipants: _showParticipants,
-        showChat: _showChat,
-        unreadMessageCount: _unreadMessageCount,
-        onToggleParticipants: () {
-          final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-          setState(() {
-            _showParticipants = !_showParticipants;
-          });
-          if (_showParticipants) {
-            meetingProvider.loadParticipants();
-            meetingProvider.startParticipantsRefresh(shouldRefresh: true);
-          } else {
-            meetingProvider.stopParticipantsRefresh();
-          }
-        },
-        onToggleChat: () {
-          // 只在 UI 状态变化时调用 setState
-          final newShowChat = !_showChat;
-          if (newShowChat != _showChat) {
-            setState(() {
-              _showChat = newShowChat;
-            });
-            if (_showChat) {
-              // 打开聊天界面时，清除未读消息数量
-              setState(() {
-                _unreadMessageCount = 0;
-              });
-              _stopMessagesRefresh = false; // 重置停止标志
-              _loadMessages();
-              final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-              _loadMessagesPeriodically(meetingProvider);
-            } else {
-              _stopMessagesRefreshPeriodically(); // 停止刷新
-            }
-          }
-        },
-        onShowInfo: () {
-          final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-          if (meetingProvider.currentInvitation == null) {
-            meetingProvider.createInvitation();
-          }
-          showDialog(
-            context: context,
-            builder: (ctx) => MeetingInfoDialog(
-              meeting: widget.meeting,
-              meetingProvider: meetingProvider,
-            ),
-          );
-        },
-            ),
-            // 使用 RepaintBoundary 隔离 body，避免频繁重绘
-            body: RepaintBoundary(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // 使用 LayoutBuilder 确保布局稳定
-            return Row(
-              children: [
-                // 主界面：显示参与者列表（不显示视频）
-                Expanded(
-                  flex: _showChat ? 2 : 1,
-                  child: ParticipantsArea(
-                    participants: meetingProvider.participants,
-                    currentSpeakerId: _currentSpeakerId,
+            appBar: MeetingAppBar(
+              meetingTitle: widget.meeting.title,
+              startTimeText: _startTimeText,
+              showParticipants: _showParticipants,
+              showChat: _showChat,
+              unreadMessageCount: _unreadMessageCount,
+              onToggleParticipants: () {
+                final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                setState(() {
+                  _showParticipants = !_showParticipants;
+                });
+                if (_showParticipants) {
+                  meetingProvider.loadParticipants();
+                  meetingProvider.startParticipantsRefresh(shouldRefresh: true);
+                } else {
+                  meetingProvider.stopParticipantsRefresh();
+                }
+              },
+              onToggleChat: () {
+                // 只在 UI 状态变化时调用 setState
+                final newShowChat = !_showChat;
+                if (newShowChat != _showChat) {
+                  setState(() {
+                    _showChat = newShowChat;
+                  });
+                  if (_showChat) {
+                    // 打开聊天界面时，清除未读消息数量
+                    setState(() {
+                      _unreadMessageCount = 0;
+                    });
+                    _stopMessagesRefresh = false; // 重置停止标志
+                    _loadMessages();
+                    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                    _loadMessagesPeriodically(meetingProvider);
+                  } else {
+                    _stopMessagesRefreshPeriodically(); // 停止刷新
+                  }
+                }
+              },
+              onShowInfo: () {
+                final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                if (meetingProvider.currentInvitation == null) {
+                  meetingProvider.createInvitation();
+                }
+                showDialog(
+                  context: context,
+                  builder: (ctx) => MeetingInfoDialog(
                     meeting: widget.meeting,
                     meetingProvider: meetingProvider,
                   ),
-                ),
-                // 聊天区域
-                if (_showChat)
-                  SizedBox(
-                    width: 300,
-                    child: ChatArea(
-                      messages: _messages,
-                      scrollController: _messageScrollController,
-                      hasMoreMessages: _hasMoreMessages,
-                      isLoadingMessages: _isLoadingMessages,
-                      onLoadMore: _loadMoreMessages,
-                      onSendMessage: (text) => _sendMessage(text),
-                      onRetryMessage: _retrySendMessage,
-                      unreadCount: _unreadMessageCount,
-                      showChat: _showChat,
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
+                );
+              },
+            ),
+            // 使用 RepaintBoundary 隔离 body，避免频繁重绘
+            body: RepaintBoundary(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // 使用 LayoutBuilder 确保布局稳定
+                  return Row(
+                    children: [
+                      // 主界面：显示参与者列表（不显示视频）
+                      Expanded(
+                        flex: _showChat ? 2 : 1,
+                        child: ParticipantsArea(
+                          participants: meetingProvider.participants,
+                          currentSpeakerId: _currentSpeakerId,
+                          meeting: widget.meeting,
+                          meetingProvider: meetingProvider,
+                        ),
+                      ),
+                      // 聊天区域
+                      if (_showChat)
+                        SizedBox(
+                          width: 300,
+                          child: ChatArea(
+                            messages: _messages,
+                            scrollController: _messageScrollController,
+                            hasMoreMessages: _hasMoreMessages,
+                            isLoadingMessages: _isLoadingMessages,
+                            onLoadMore: _loadMoreMessages,
+                            onSendMessage: (text) => _sendMessage(text),
+                            onRetryMessage: _retrySendMessage,
+                            unreadCount: _unreadMessageCount,
+                            showChat: _showChat,
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
             // 使用 RepaintBoundary 隔离 bottomNavigationBar，避免频繁重绘
             bottomNavigationBar: RepaintBoundary(
