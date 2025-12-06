@@ -44,15 +44,28 @@ class ControlBar extends StatelessWidget {
                 icon: Icon(provider.isMuted ? Icons.mic_off : Icons.mic),
                 onPressed: () async {
                   final wasMuted = provider.isMuted;
-                  await provider.toggleMute();
+                  // 传递当前用户ID以检测是否被禁言
+                  final success = await provider.toggleMute(currentUserId: currentUserId);
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(wasMuted ? '麦克风已开启' : '麦克风已禁用'),
-                        duration: const Duration(seconds: 1),
-                        backgroundColor: wasMuted ? Colors.green : Colors.orange,
-                      ),
-                    );
+                    if (!success) {
+                      // 被禁言时尝试开启麦克风被阻止
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('您已被主持人禁言，无法开启麦克风'),
+                          duration: Duration(seconds: 2),
+                          backgroundColor: Colors.orange,
+                        ),
+                      );
+                    } else {
+                      // 成功切换
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(wasMuted ? '麦克风已开启' : '麦克风已禁用'),
+                          duration: const Duration(seconds: 1),
+                          backgroundColor: wasMuted ? Colors.green : Colors.orange,
+                        ),
+                      );
+                    }
                   }
                 },
                 color: provider.isMuted ? Colors.red : Colors.blue,

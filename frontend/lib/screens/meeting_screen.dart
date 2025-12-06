@@ -45,6 +45,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
   String _startTimeText = ''; // 会议开始时间文本
   NetworkService? _networkService; // 网络状态服务
   bool _isNetworkConnected = true; // 网络连接状态
+  MeetingProvider? _meetingProvider; // 保存的 MeetingProvider 引用，用于 dispose 中安全访问
 
   /// 重试发送消息
   Future<void> _retrySendMessage(int messageId) async {
@@ -103,6 +104,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
     
     // 初始化会议开始时间显示
     _updateStartTimeText();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 在 didChangeDependencies 中保存 Provider 引用，以便在 dispose 中安全使用
+    _meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
   }
   
   /// 设置网络状态监听
@@ -1064,8 +1072,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
   void dispose() {
     // 停止所有刷新
     _stopMessagesRefreshPeriodically();
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
-    meetingProvider.stopParticipantsRefresh();
+    // 使用保存的 Provider 引用，而不是通过 context 获取（避免访问已销毁的 widget）
+    _meetingProvider?.stopParticipantsRefresh();
     
     // 取消所有订阅
     _localStreamSubscription?.cancel();

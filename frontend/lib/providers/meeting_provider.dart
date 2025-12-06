@@ -289,15 +289,23 @@ class MeetingProvider with ChangeNotifier, VoiceDetectionMixin, ParticipantManag
   }
 
   /// 切换静音
-  Future<void> toggleMute({int? currentUserId}) async {
-    // 如果被主持人禁言，且尝试开启麦克风，则阻止
-    if (currentUserId != null && isMutedByHost(currentUserId) && _webrtcService.isMuted) {
-      // 被禁言时不能自己开启麦克风
-      return;
+  /// 返回 true 表示成功切换，false 表示被阻止（被禁言时尝试开启麦克风）
+  Future<bool> toggleMute({int? currentUserId}) async {
+    // 检测是否被主持人禁言
+    if (currentUserId != null && isMutedByHost(currentUserId)) {
+      // 如果当前是静音状态（isMuted == true），说明用户想开启麦克风
+      // 被禁言时不能自己开启麦克风，应该阻止
+      if (_webrtcService.isMuted) {
+        // 被禁言时不能开启麦克风
+        return false;
+      }
+      // 如果当前不是静音状态（isMuted == false），说明用户想关闭麦克风
+      // 被禁言时允许关闭麦克风（虽然已经是关闭状态，但允许操作）
     }
     
     await _webrtcService.toggleMute();
     notifyListeners();
+    return true;
   }
 
   /// 强制静音（被主持人禁言时调用）
