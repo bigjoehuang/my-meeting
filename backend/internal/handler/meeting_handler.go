@@ -400,7 +400,7 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 
 	var req struct {
 		UserID  int64 `json:"user_id" binding:"required"`
-		IsMuted bool  `json:"is_muted" binding:"required"`
+		IsMuted *bool `json:"is_muted" binding:"required"`
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -416,8 +416,11 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 		return
 	}
 
+	// 解引用指针（已经通过 binding:"required" 验证，所以不会是 nil）
+	isMuted := *req.IsMuted
+
 	// Set mute status via signaling hub
-	success := h.signalingHub.SetClientMuteStatus(meeting.MeetingID, req.UserID, req.IsMuted, hostUserID)
+	success := h.signalingHub.SetClientMuteStatus(meeting.MeetingID, req.UserID, isMuted, hostUserID)
 	if !success {
 		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound)
 		return
@@ -425,7 +428,7 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 
 	middleware.SuccessResponse(c, http.StatusOK, "Microphone status updated successfully", gin.H{
 		"user_id":  req.UserID,
-		"is_muted": req.IsMuted,
+		"is_muted": isMuted,
 	})
 }
 

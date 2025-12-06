@@ -11,10 +11,10 @@ class ErrorHandler {
   static String getFriendlyMessage(dynamic exception, String defaultMessage) {
     // 记录详细错误到日志
     _logError(exception);
-    
+
     // 提取友好的错误消息
     String friendlyMessage = defaultMessage;
-    
+
     if (exception is DioException) {
       friendlyMessage = _handleDioException(exception, defaultMessage);
     } else if (exception is Exception) {
@@ -22,10 +22,10 @@ class ErrorHandler {
     } else if (exception is String) {
       friendlyMessage = _handleStringError(exception, defaultMessage);
     }
-    
+
     return friendlyMessage;
   }
-  
+
   /// 处理 DioException
   static String _handleDioException(DioException e, String defaultMessage) {
     // 记录详细错误信息到日志
@@ -39,7 +39,7 @@ class ErrorHandler {
     if (e.response?.data != null) {
       debugPrint('  - 完整响应: ${e.response?.data}');
     }
-    
+
     // 尝试从响应中提取友好的错误消息
     if (e.response?.data != null) {
       final errorData = e.response!.data;
@@ -49,7 +49,7 @@ class ErrorHandler {
         if (message != null && message is String && message.isNotEmpty) {
           return message;
         }
-        
+
         // 如果没有 message，尝试从 error 字段提取
         if (errorData['error'] != null) {
           final error = errorData['error'].toString();
@@ -57,7 +57,7 @@ class ErrorHandler {
         }
       }
     }
-    
+
     // 根据状态码返回友好的错误消息
     switch (e.response?.statusCode) {
       case 400:
@@ -90,20 +90,20 @@ class ErrorHandler {
         }
     }
   }
-  
+
   /// 处理普通 Exception
   static String _handleException(Exception e, String defaultMessage) {
     final message = e.toString().replaceFirst('Exception: ', '');
-    
+
     // 如果已经是友好的中文消息，直接返回
     if (_isFriendlyMessage(message)) {
       return message;
     }
-    
+
     // 尝试从消息中提取友好信息
     return _parseErrorString(message, defaultMessage);
   }
-  
+
   /// 处理字符串错误
   static String _handleStringError(String error, String defaultMessage) {
     if (_isFriendlyMessage(error)) {
@@ -111,32 +111,32 @@ class ErrorHandler {
     }
     return _parseErrorString(error, defaultMessage);
   }
-  
+
   /// 解析错误字符串，提取友好消息
   static String _parseErrorString(String error, String defaultMessage) {
     final lowerError = error.toLowerCase();
-    
+
     // 密码相关错误
-    if (lowerError.contains('password') || 
+    if (lowerError.contains('password') ||
         lowerError.contains('密码') ||
         lowerError.contains('invalid password')) {
       return '密码错误';
     }
-    
+
     // 用户相关错误
     if (lowerError.contains('user not found') ||
         lowerError.contains('用户不存在') ||
         lowerError.contains('username')) {
       return '用户名不存在';
     }
-    
+
     // 认证相关错误
     if (lowerError.contains('unauthorized') ||
         lowerError.contains('未授权') ||
         lowerError.contains('authorization')) {
       return '未授权，请重新登录';
     }
-    
+
     // 网络相关错误
     if (lowerError.contains('network') ||
         lowerError.contains('网络') ||
@@ -144,16 +144,33 @@ class ErrorHandler {
         lowerError.contains('连接')) {
       return '无法连接到服务器，请检查服务器配置是否正确（设置页面可配置服务器地址）';
     }
-    
+
     // 超时错误
     if (lowerError.contains('timeout') || lowerError.contains('超时')) {
       return '请求超时，请稍后重试';
     }
-    
+
+    // 邀请码相关错误
+    if (lowerError.contains('invitation') ||
+        lowerError.contains('invite') ||
+        lowerError.contains('邀请码') ||
+        lowerError.contains('invalid invite code') ||
+        lowerError.contains('invite code expired') ||
+        lowerError.contains('invite code used')) {
+      if (lowerError.contains('expired') || lowerError.contains('过期')) {
+        return '邀请码已过期';
+      } else if (lowerError.contains('used') || lowerError.contains('已使用')) {
+        return '邀请码已被使用';
+      } else if (lowerError.contains('invalid') || lowerError.contains('无效')) {
+        return '邀请码无效，请检查后重试';
+      }
+      return '邀请码错误，请检查后重试';
+    }
+
     // 如果无法解析，返回默认消息
     return defaultMessage;
   }
-  
+
   /// 判断是否是友好的消息（不包含技术性错误信息）
   static bool _isFriendlyMessage(String message) {
     // 如果消息包含技术性错误标识，则不是友好消息
@@ -169,26 +186,26 @@ class ErrorHandler {
       'type \'',
       'is not a subtype',
     ];
-    
+
     final lowerMessage = message.toLowerCase();
     for (final indicator in technicalIndicators) {
       if (lowerMessage.contains(indicator)) {
         return false;
       }
     }
-    
+
     // 如果消息是中文且简短，可能是友好消息
     return message.length < 50 && !message.contains(':');
   }
-  
+
   /// 记录错误到日志
   static void _logError(dynamic exception) {
     debugPrint('═══════════════════════════════════════');
-    debugPrint('❌ 错误详情（仅记录日志，不显示给用户）:');
+    debugPrint('❌ 错误详情:');
     debugPrint('═══════════════════════════════════════');
     debugPrint('异常类型: ${exception.runtimeType}');
     debugPrint('异常内容: $exception');
-    
+
     if (exception is DioException) {
       debugPrint('请求 URL: ${exception.requestOptions.uri}');
       debugPrint('请求方法: ${exception.requestOptions.method}');
@@ -197,8 +214,7 @@ class ErrorHandler {
       debugPrint('响应数据: ${exception.response?.data}');
       debugPrint('错误类型: ${exception.type}');
     }
-    
+
     debugPrint('═══════════════════════════════════════');
   }
 }
-
