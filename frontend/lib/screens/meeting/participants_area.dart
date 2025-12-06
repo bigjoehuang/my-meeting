@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/meeting.dart';
 import '../../providers/auth/auth_notifier.dart';
 import '../../providers/meeting/meeting_notifier.dart';
-import '../../utils/context_extensions.dart';
 import '../../utils/error_handler_extensions.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/signal_strength_widget.dart';
@@ -27,8 +26,13 @@ class ParticipantsArea extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authNotifierProvider);
-    final meetingState = ref.watch(meetingNotifierProvider);
+    // 使用 select 精确监听需要的状态，减少不必要的重建
+    final currentUserId = ref.watch(
+      authNotifierProvider.select((state) => state.currentUser?.id),
+    );
+    final currentMeeting = ref.watch(
+      meetingNotifierProvider.select((state) => state.currentMeeting),
+    );
     return Container(
       color: Colors.grey[100],
       child: Column(
@@ -137,8 +141,7 @@ class ParticipantsArea extends ConsumerWidget {
                             children: [
                               Builder(
                                 builder: (context) {
-                                  final currentUserId = authState.currentUser?.id;
-                                  final currentHostUserId = meetingState.currentMeeting?.hostUserId ?? meeting.hostUserId;
+                                  final currentHostUserId = currentMeeting?.hostUserId ?? meeting.hostUserId;
                                   final isHost = currentHostUserId == currentUserId;
                                   final isSelf = participant.userId == currentUserId;
                                   
@@ -164,8 +167,7 @@ class ParticipantsArea extends ConsumerWidget {
                               // 主持人可以控制其他人的麦克风和移除参会者
                               Builder(
                                 builder: (context) {
-                                  final currentUserId = authState.currentUser?.id;
-                                  final currentHostUserId = meetingState.currentMeeting?.hostUserId ?? meeting.hostUserId;
+                                  final currentHostUserId = currentMeeting?.hostUserId ?? meeting.hostUserId;
                                   final isCurrentHost = currentHostUserId == currentUserId;
                                   
                                   if (isCurrentHost && !participant.isHost) {

@@ -164,8 +164,10 @@ class _ChatAreaState extends ConsumerState<ChatArea> {
                   );
                 }
 
-                final authState = ref.read(authNotifierProvider);
-                final currentUserId = authState.currentUser?.id ?? 0;
+                // 使用 select 精确监听当前用户ID，减少不必要的重建
+                final currentUserId = ref.watch(
+                  authNotifierProvider.select((state) => state.currentUser?.id),
+                ) ?? 0;
                 final isMyMessage = message.senderUserId == currentUserId;
 
                 if (isMyMessage) {
@@ -219,12 +221,20 @@ class _ChatAreaState extends ConsumerState<ChatArea> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        AvatarWidget(
-                          avatarUrl: authState.currentUser?.avatarUrl,
-                          nickname: authState.currentUser?.nickname,
-                          username: authState.currentUser?.username,
-                          userId: authState.currentUser?.id,
-                          radius: 16,
+                        // 使用 select 精确监听用户信息，减少不必要的重建
+                        Consumer(
+                          builder: (context, ref, child) {
+                            final currentUser = ref.watch(
+                              authNotifierProvider.select((state) => state.currentUser),
+                            );
+                            return AvatarWidget(
+                              avatarUrl: currentUser?.avatarUrl,
+                              nickname: currentUser?.nickname,
+                              username: currentUser?.username,
+                              userId: currentUser?.id,
+                              radius: 16,
+                            );
+                          },
                         ),
                       ],
                     ),

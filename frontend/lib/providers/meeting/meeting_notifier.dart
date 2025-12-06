@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../models/meeting.dart';
@@ -24,6 +25,7 @@ class MeetingNotifier extends _$MeetingNotifier {
   
   // 参与者刷新控制
   bool _shouldRefreshParticipants = false;
+  Timer? _refreshTimer;
   
   // 标记是否已销毁（用于防止在已销毁后更新状态）
   bool _isDisposed = false;
@@ -39,6 +41,8 @@ class MeetingNotifier extends _$MeetingNotifier {
     ref.onDispose(() {
       _isDisposed = true;
       _shouldRefreshParticipants = false;
+      _refreshTimer?.cancel();
+      _refreshTimer = null;
     });
     
     return const MeetingState();
@@ -514,22 +518,26 @@ class MeetingNotifier extends _$MeetingNotifier {
   /// 刷新参与者列表（定期调用）
   void startParticipantsRefresh({bool shouldRefresh = false}) {
     _shouldRefreshParticipants = shouldRefresh;
-    _refreshParticipantsIfNeeded();
-  }
-
-  void _refreshParticipantsIfNeeded() {
-    // 每15秒刷新一次参与者列表（仅在需要时），作为兜底机制
-    Future.delayed(const Duration(seconds: 15), () {
-      if (!_isDisposed && state.currentMeeting != null && _shouldRefreshParticipants) {
+    _refreshTimer?.cancel();
+    
+    if (shouldRefresh && !_isDisposed) {
+      // 每15秒刷新一次参与者列表（仅在需要时），作为兜底机制
+      _refreshTimer = Timer.periodic(const Duration(seconds: 15), (timer) {
+        if (_isDisposed || state.currentMeeting == null || !_shouldRefreshParticipants) {
+          timer.cancel();
+          _refreshTimer = null;
+          return;
+        }
         loadParticipants();
-        _refreshParticipantsIfNeeded(); // 继续检查
-      }
-    });
+      });
+    }
   }
 
   /// 停止刷新参与者列表
   void stopParticipantsRefresh() {
     _shouldRefreshParticipants = false;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
   }
 
   /// 更新会议信息
