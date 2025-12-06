@@ -95,7 +95,7 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
     );
 
     if (success && meetingProvider.currentMeeting != null && mounted && context.mounted) {
-      // 直接进入会议
+      // 进入会议界面
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
