@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import '../config/api_config.dart';
 import '../models/user.dart';
 import '../models/meeting.dart';
 import '../models/message.dart';
@@ -8,7 +7,6 @@ import 'auth_service.dart';
 import '../utils/error_handler.dart';
 import 'api/dio_client.dart';
 import 'api/api_client.dart';
-import 'api/response_model.dart';
 
 /// API 服务类
 /// 负责与后端 RESTful API 通信
@@ -301,7 +299,7 @@ class ApiService {
   /// 获取消息列表
   Future<List<ChatMessage>> getMessages(int meetingId, {int limit = 50, int? beforeId}) async {
     try {
-      final response = await _apiClient.getMessages(meetingId, limit: limit, beforeId: beforeId);
+      final response = await _apiClient.getMessages(meetingId, limit, beforeId);
       final data = response.getDataOrThrow();
       return data.messages
           .map((json) => ChatMessage.fromJson(json))

@@ -39,11 +39,11 @@ abstract class ApiClient {
 
   /// 结束会议（仅主持人）
   @POST('/meetings/{meetingId}/end')
-  Future<ApiResponse<void>> endMeeting(@Path('meetingId') int meetingId);
+  Future<ApiResponse<EmptyResponse>> endMeeting(@Path('meetingId') int meetingId);
 
   /// 离开会议
   @POST('/meetings/leave')
-  Future<ApiResponse<void>> leaveMeeting(@Body() Map<String, dynamic> body);
+  Future<ApiResponse<EmptyResponse>> leaveMeeting(@Body() Map<String, dynamic> body);
 
   /// 获取用户当前所在的活跃会议
   @GET('/meetings/user/active')
@@ -70,21 +70,21 @@ abstract class ApiClient {
 
   /// 控制参与者的麦克风（仅主持人）
   @POST('/meetings/{meetingId}/participants/mute')
-  Future<ApiResponse<void>> controlParticipantMute(
+  Future<ApiResponse<EmptyResponse>> controlParticipantMute(
     @Path('meetingId') int meetingId,
     @Body() Map<String, dynamic> body,
   );
 
   /// 移除参会者（仅主持人）
   @POST('/meetings/{meetingId}/participants/remove')
-  Future<ApiResponse<void>> removeParticipant(
+  Future<ApiResponse<EmptyResponse>> removeParticipant(
     @Path('meetingId') int meetingId,
     @Body() Map<String, dynamic> body,
   );
 
   /// 转交主持人身份（仅当前主持人）
   @POST('/meetings/{meetingId}/transfer-host')
-  Future<ApiResponse<void>> transferHost(
+  Future<ApiResponse<EmptyResponse>> transferHost(
     @Path('meetingId') int meetingId,
     @Body() Map<String, dynamic> body,
   );

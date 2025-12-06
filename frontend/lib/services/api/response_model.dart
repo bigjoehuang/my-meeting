@@ -7,7 +7,6 @@ part 'response_model.g.dart';
 class ApiResponse<T> {
   final int code;
   final String? message;
-  @JsonKey(fromJson: _dataFromJson, toJson: _dataToJson)
   final T? data;
 
   ApiResponse({
@@ -18,26 +17,12 @@ class ApiResponse<T> {
 
   factory ApiResponse.fromJson(
     Map<String, dynamic> json,
-    T Function(Object? json)? fromJsonT,
+    T Function(Object? json) fromJsonT,
   ) =>
       _$ApiResponseFromJson(json, fromJsonT);
 
-  Map<String, dynamic> toJson(Object? Function(T value)? toJsonT) =>
+  Map<String, dynamic> toJson(Object? Function(T value) toJsonT) =>
       _$ApiResponseToJson(this, toJsonT);
-
-  /// 从 JSON 中提取 data 字段
-  static T? _dataFromJson<T>(Object? json, T Function(Object? json)? fromJsonT) {
-    if (json == null) return null;
-    if (fromJsonT == null) return json as T?;
-    return fromJsonT(json);
-  }
-
-  /// 将 data 转换为 JSON
-  static Object? _dataToJson<T>(T? value, Object? Function(T value)? toJsonT) {
-    if (value == null) return null;
-    if (toJsonT == null) return value;
-    return toJsonT(value);
-  }
 
   /// 检查响应是否成功
   bool get isSuccess => code == 200;
@@ -103,5 +88,16 @@ class ParticipantsResponse {
       _$ParticipantsResponseFromJson(json);
 
   Map<String, dynamic> toJson() => _$ParticipantsResponseToJson(this);
+}
+
+/// 空响应（用于不需要返回数据的 API）
+@JsonSerializable()
+class EmptyResponse {
+  EmptyResponse();
+
+  factory EmptyResponse.fromJson(Map<String, dynamic> json) =>
+      _$EmptyResponseFromJson(json);
+
+  Map<String, dynamic> toJson() => _$EmptyResponseToJson(this);
 }
 
