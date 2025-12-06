@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 import '../../providers/meeting_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/meeting.dart';
-import '../../utils/error_display.dart';
+import '../../utils/context_extensions.dart';
+import '../../utils/error_handler_extensions.dart';
 
 /// 控制栏组件
 class ControlBar extends StatelessWidget {
@@ -47,27 +48,16 @@ class ControlBar extends StatelessWidget {
                   final wasMuted = provider.isMuted;
                   // 传递当前用户ID以检测是否被禁言
                   final success = await provider.toggleMute(currentUserId: currentUserId);
-                  if (context.mounted) {
+                  if (context.canUse) {
                     if (!success) {
                       // 被禁言时尝试开启麦克风被阻止
-                      ErrorDisplay.showWarning(
-                        context,
-                        '您已被主持人禁言，无法开启麦克风',
-                      );
+                      context.showWarning('您已被主持人禁言，无法开启麦克风');
                     } else {
                       // 成功切换
                       if (wasMuted) {
-                        ErrorDisplay.showSuccess(
-                          context,
-                          '麦克风已开启',
-                          duration: const Duration(seconds: 1),
-                        );
+                        context.showSuccess('麦克风已开启');
                       } else {
-                        ErrorDisplay.showWarning(
-                          context,
-                          '麦克风已禁用',
-                          duration: const Duration(seconds: 1),
-                        );
+                        context.showWarning('麦克风已禁用');
                       }
                     }
                   }

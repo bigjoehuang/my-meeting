@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/meeting.dart';
 import '../../providers/meeting_provider.dart';
-import '../../utils/error_display.dart';
+import '../../utils/context_extensions.dart';
+import '../../utils/error_handler_extensions.dart';
 
 /// 会议信息对话框组件
 class MeetingInfoDialog extends StatelessWidget {
@@ -71,10 +72,7 @@ class MeetingInfoDialog extends StatelessWidget {
                 icon: const Icon(Icons.copy, size: 20),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: value));
-                  ErrorDisplay.showSuccess(
-                    context,
-                    '已复制 $label',
-                  );
+                  context.showSuccess('已复制 $label');
                 },
               ),
             ],
@@ -90,12 +88,8 @@ class MeetingInfoDialog extends StatelessWidget {
       final shareText = '邀请您加入会议：$meetingTitle\n\n邀请码：$inviteCode\n\n请在应用中输入邀请码加入会议。';
       await Share.share(shareText, subject: '会议邀请');
     } catch (e) {
-      if (context.mounted) {
-        ErrorDisplay.showSimpleError(
-          context,
-          '分享失败，请稍后重试',
-          duration: const Duration(seconds: 2),
-        );
+      if (context.canUse) {
+        context.showError(e, defaultMessage: '分享失败，请稍后重试');
       }
     }
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../providers/meeting_provider.dart';
-import '../../utils/error_display.dart';
+import '../../utils/context_extensions.dart';
+import '../../utils/error_handler_extensions.dart';
 
 /// 会议界面工具类
 class MeetingScreenUtils {
@@ -54,11 +55,8 @@ class MeetingScreenUtils {
 
       debugPrint('✅ 音频连接已恢复');
 
-      if (context != null && context.mounted) {
-        ErrorDisplay.showSuccess(
-          context,
-          '音频连接已恢复',
-        );
+      if (context != null && context.canUse) {
+        context.showSuccess('音频连接已恢复');
       }
     } catch (e) {
       debugPrint('⚠️ 恢复音频连接时出错: $e');

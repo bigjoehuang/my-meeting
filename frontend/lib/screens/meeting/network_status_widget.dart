@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/network_service.dart';
-import '../../utils/error_display.dart';
+import '../../utils/context_extensions.dart';
+import '../../utils/error_handler_extensions.dart';
 
 /// 网络状态指示器组件
 /// 负责显示网络连接状态和监听网络状态变化
@@ -39,16 +40,14 @@ class _NetworkStatusWidgetState extends State<NetworkStatusWidget> {
 
         if (!isConnected) {
           // 网络断开时显示提示
-          ErrorDisplay.showWarning(
-            context,
-            '网络连接已断开，正在尝试重连...',
-          );
+          if (context.canUse) {
+            context.showWarning('网络连接已断开，正在尝试重连...');
+          }
         } else {
           // 网络恢复时显示提示
-          ErrorDisplay.showSuccess(
-            context,
-            '网络连接已恢复',
-          );
+          if (context.canUse) {
+            context.showSuccess('网络连接已恢复');
+          }
         }
       }
     });

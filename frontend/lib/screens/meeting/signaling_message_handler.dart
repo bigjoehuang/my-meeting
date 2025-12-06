@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../../models/message.dart';
 import '../../models/meeting.dart';
 import '../../providers/meeting_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/signaling/signaling_messages.dart';
-import '../../utils/error_display.dart';
+import '../../utils/provider_extensions.dart';
+import '../../utils/context_extensions.dart';
+import '../../utils/error_handler_extensions.dart';
 
 /// WebSocket消息处理器
 /// 负责处理所有类型的WebSocket消息，并通过回调通知主界面
@@ -208,7 +209,7 @@ class SignalingMessageHandler {
     final userId = int.tryParse(userIdStr);
     if (userId == null) return;
 
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = context.read<AuthProvider>();
     final currentUserId = authProvider.currentUser?.id ?? 0;
 
     meetingProvider.updateParticipantMuteStatus(userId, isMuted, byHost: byHost);
@@ -219,21 +220,15 @@ class SignalingMessageHandler {
       // 被禁言时，强制关闭麦克风
       if (!meetingProvider.isMuted) {
         meetingProvider.forceMute().then((_) {
-          if (context.mounted) {
-            ErrorDisplay.showWarning(
-              context,
-              '您已被主持人禁言，麦克风已自动关闭',
-            );
+          if (context.canUse) {
+            context.showWarning('您已被主持人禁言，麦克风已自动关闭');
           }
         });
       }
     } else if (userId == currentUserId && byHost && !isMuted) {
       // 主持人解除禁言
-      if (context.mounted) {
-        ErrorDisplay.showSuccess(
-          context,
-          '主持人已解除您的禁言，您可以自由控制麦克风',
-        );
+      if (context.canUse) {
+        context.showSuccess('主持人已解除您的禁言，您可以自由控制麦克风');
       }
     }
   }
@@ -259,7 +254,7 @@ class SignalingMessageHandler {
 
     if (oldHostUserId == null || newHostUserId == null) return;
 
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = context.read<AuthProvider>();
     final currentUserId = authProvider.currentUser?.id;
 
     // 更新参与者角色（会议信息已在transferHost方法中更新）
@@ -296,17 +291,14 @@ class SignalingMessageHandler {
     onHostTransferred?.call(oldHostUserId, newHostUserId);
 
     // 如果是自己被转交为主持人，显示提示
-    if (currentUserId == newHostUserId && context.mounted) {
-      ErrorDisplay.showSuccess(
-        context,
-        '您已成为会议主持人',
-      );
+    if (currentUserId == newHostUserId && context.canUse) {
+      context.showSuccess('您已成为会议主持人');
     }
   }
 
   /// 处理被移除消息
   void _handleKickMessage(SignalingMessage message, MeetingProvider meetingProvider) {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = context.read<AuthProvider>();
     final currentUserId = authProvider.currentUser?.id ?? 0;
     final userIdStr = message.data['user_id'] as String?;
 
@@ -319,50 +311,49 @@ class SignalingMessageHandler {
     onUserKicked?.call(userId);
 
     // 显示提示
-    ErrorDisplay.showSimpleError(
-      context,
-      '您已被主持人移出会议',
-      duration: const Duration(seconds: 3),
-    );
+    if (context.canUse) {
+      context.showError('您已被主持人移出会议');
+    }
 
     // 延迟退出，让用户看到提示
     Future.delayed(const Duration(seconds: 1), () async {
-      if (context.mounted) {
+      if (context.canUse) {
         // 清理会议状态
         await meetingProvider.leaveMeeting();
 
         // 返回主页
-        if (context.mounted) {
+        context.safeCall(() {
           Navigator.of(context).popUntil((route) => route.isFirst);
-        }
+        });
       }
     });
   }
 
   /// 处理会议结束消息
   void _handleMeetingEndedMessage(SignalingMessage message, MeetingProvider meetingProvider) {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = context.read<AuthProvider>();
     final currentUserId = authProvider.currentUser?.id ?? 0;
     final isHost = meeting.hostUserId == currentUserId;
 
     onMeetingEnded?.call();
 
     // 显示提示
-    ErrorDisplay.showWarning(
-      context,
-      isHost ? '会议已结束' : '会议已结束，正在退出...',
-    );
+    if (context.canUse) {
+      context.showWarning(
+        isHost ? '会议已结束' : '会议已结束，正在退出...',
+      );
+    }
 
     // 延迟退出，让用户看到提示
     Future.delayed(const Duration(seconds: 1), () async {
-      if (context.mounted) {
+      if (context.canUse) {
         // 清理会议状态
         await meetingProvider.leaveMeeting();
 
         // 返回主页
-        if (context.mounted) {
+        context.safeCall(() {
           Navigator.of(context).popUntil((route) => route.isFirst);
-        }
+        });
       }
     });
   }

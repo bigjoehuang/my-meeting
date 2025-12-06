@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../../models/message.dart';
 import '../../providers/auth_provider.dart';
+import '../../utils/provider_extensions.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/emoji_picker_widget.dart';
 
@@ -164,7 +164,7 @@ class _ChatAreaState extends State<ChatArea> {
                   );
                 }
 
-                final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                final authProvider = context.read<AuthProvider>();
                 final currentUserId = authProvider.currentUser?.id ?? 0;
                 final isMyMessage = message.senderUserId == currentUserId;
 

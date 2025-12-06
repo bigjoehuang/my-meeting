@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../providers/meeting_provider.dart';
-import '../../utils/error_display.dart';
+import '../../utils/context_extensions.dart';
+import '../../utils/error_handler_extensions.dart';
 import 'meeting_screen_utils.dart';
 
 /// 连接管理器
@@ -41,24 +42,21 @@ class ConnectionManager {
       } else if (wasConnected != isConnected) {
         // 连接建立时（重连后），全量刷新参与者列表和会议状态
         Future.delayed(const Duration(milliseconds: 500), () {
-          if (!context.mounted) return;
+          if (!context.canUse) return;
 
           // 检查会议状态，如果已结束则自动退出
           meetingProvider.checkMeetingStatus().then((isActive) {
-            if (!isActive && context.mounted) {
+            if (!isActive && context.canUse) {
               // 会议已结束，显示提示并退出
-              ErrorDisplay.showWarning(
-                context,
-                '会议已结束，正在退出...',
-              );
+              context.showWarning('会议已结束，正在退出...');
               Future.delayed(const Duration(seconds: 1), () async {
-                if (!context.mounted) return;
+                if (!context.canUse) return;
 
                 await meetingProvider.leaveMeeting();
 
-                if (context.mounted) {
+                context.safeCall(() {
                   Navigator.of(context).popUntil((route) => route.isFirst);
-                }
+                });
               });
             } else {
               // 会议仍然活跃，刷新参与者列表和状态

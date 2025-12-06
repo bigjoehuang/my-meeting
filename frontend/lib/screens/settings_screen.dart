@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../services/settings_service.dart';
 import '../services/api_service.dart';
 import '../services/signaling_service.dart';
 import '../config/api_config.dart';
-import '../utils/error_display.dart';
+import '../utils/provider_extensions.dart';
+import '../utils/context_extensions.dart';
+import '../utils/error_handler_extensions.dart';
 
 /// 设置页面
 class SettingsScreen extends StatefulWidget {
@@ -42,11 +43,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final serverUrl = await _settingsService.getServerBaseUrl();
       _serverUrlController.text = serverUrl;
     } catch (e) {
-      if (mounted) {
-        ErrorDisplay.showSimpleError(
-          context,
-          '加载设置失败: $e',
-        );
+      if (context.canUse) {
+        context.showError(e, defaultMessage: '加载设置失败');
       }
     } finally {
       setState(() {
@@ -60,18 +58,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 验证 URL 格式
     final serverUrl = _serverUrlController.text.trim();
     if (serverUrl.isEmpty) {
-      ErrorDisplay.showSimpleError(
-        context,
-        '服务器地址不能为空',
-      );
+      context.showError('服务器地址不能为空');
       return;
     }
 
     if (!serverUrl.startsWith('http://') && !serverUrl.startsWith('https://')) {
-      ErrorDisplay.showSimpleError(
-        context,
-        '服务器地址必须以 http:// 或 https:// 开头',
-      );
+      context.showError('服务器地址必须以 http:// 或 https:// 开头');
       return;
     }
 
@@ -86,37 +78,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ApiConfig.setBaseUrl(serverUrl);
 
         // 检查 context 是否仍然有效
-        if (!mounted || !context.mounted) return;
+        if (!context.canUse) return;
 
         // 重新初始化 API 服务
-        final apiService = Provider.of<ApiService>(context, listen: false);
+        final apiService = context.read<ApiService>();
         apiService.reinitialize();
 
         // 重新初始化 Signaling 服务
         // 注意：如果当前在会议中，需要提示用户重新连接
-        if (!mounted || !context.mounted) return;
-        final signalingService = Provider.of<SignalingService>(context, listen: false);
+        if (!context.canUse) return;
+        final signalingService = context.read<SignalingService>();
         signalingService.reinitialize();
 
         setState(() {
           _hasChanges = false;
         });
 
-        if (mounted) {
-          ErrorDisplay.showSuccess(
-            context,
-            '设置已保存',
-          );
+        if (context.canUse) {
+          context.showSuccess('设置已保存');
         }
       } else {
         throw Exception('保存设置失败');
       }
     } catch (e) {
-      if (mounted) {
-        ErrorDisplay.showSimpleError(
-          context,
-          '保存设置失败: $e',
-        );
+      if (context.canUse) {
+        context.showError(e, defaultMessage: '保存设置失败');
       }
     } finally {
       setState(() {

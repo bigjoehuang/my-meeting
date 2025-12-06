@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../../models/meeting.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/meeting_provider.dart';
+import '../../utils/provider_extensions.dart';
+import '../../utils/context_extensions.dart';
+import '../../utils/error_handler_extensions.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/signal_strength_widget.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../screens/meeting/meeting_screen_utils.dart';
-import '../../utils/error_display.dart';
 
 /// 参与者列表区域组件
 class ParticipantsArea extends StatelessWidget {
@@ -134,7 +135,7 @@ class ParticipantsArea extends StatelessWidget {
                             children: [
                               Builder(
                                 builder: (context) {
-                                  final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                                  final authProvider = context.read<AuthProvider>();
                                   final currentUserId = authProvider.currentUser?.id;
                                   final currentHostUserId = meetingProvider.currentMeeting?.hostUserId ?? meeting.hostUserId;
                                   final isHost = currentHostUserId == currentUserId;
@@ -162,7 +163,7 @@ class ParticipantsArea extends StatelessWidget {
                               // 主持人可以控制其他人的麦克风和移除参会者
                               Builder(
                                 builder: (context) {
-                                  final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                                  final authProvider = context.read<AuthProvider>();
                                   final currentUserId = authProvider.currentUser?.id;
                                   final currentHostUserId = meetingProvider.currentMeeting?.hostUserId ?? meeting.hostUserId;
                                   final isCurrentHost = currentHostUserId == currentUserId;
@@ -182,19 +183,15 @@ class ParticipantsArea extends StatelessWidget {
                                               participant.userId,
                                               !participant.isMuted,
                                             );
-                                            if (context.mounted) {
+                                            if (context.canUse) {
                                               if (success) {
-                                                ErrorDisplay.showSuccess(
-                                                  context,
+                                                context.showSuccess(
                                                   participant.isMuted
                                                       ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话'
                                                       : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
                                                 );
                                               } else {
-                                                ErrorDisplay.showSimpleError(
-                                                  context,
-                                                  '操作失败',
-                                                );
+                                                context.showError('操作失败');
                                               }
                                             }
                                           },
@@ -213,19 +210,15 @@ class ParticipantsArea extends StatelessWidget {
                                                   ? participant.nickname
                                                   : participant.username,
                                             );
-                                            if (confirmed == true && context.mounted) {
+                                            if (confirmed == true && context.canUse) {
                                               final success = await meetingProvider.transferHost(participant.userId);
-                                              if (context.mounted) {
+                                              if (context.canUse) {
                                                 if (success) {
-                                                  ErrorDisplay.showSuccess(
-                                                    context,
+                                                  context.showSuccess(
                                                     '主持人身份已转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
                                                   );
                                                 } else {
-                                                  ErrorDisplay.showSimpleError(
-                                                    context,
-                                                    '转交失败',
-                                                  );
+                                                  context.showError('转交失败');
                                                 }
                                               }
                                             }
@@ -246,18 +239,17 @@ class ParticipantsArea extends StatelessWidget {
                                                   : participant.username,
                                             );
                                             
-                                            if (confirmed == true && context.mounted) {
+                                            if (confirmed == true && context.canUse) {
                                               final success = await meetingProvider.removeParticipant(participant.userId);
-                                              if (context.mounted) {
+                                              if (context.canUse) {
                                                 if (success) {
-                                                  ErrorDisplay.showSuccess(
-                                                    context,
+                                                  context.showSuccess(
                                                     '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
                                                   );
                                                 } else {
-                                                  ErrorDisplay.showSimpleError(
-                                                    context,
-                                                    meetingProvider.error ?? '移除失败',
+                                                  context.showError(
+                                                    meetingProvider.error,
+                                                    defaultMessage: '移除失败',
                                                   );
                                                 }
                                               }

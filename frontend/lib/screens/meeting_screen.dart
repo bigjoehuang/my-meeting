@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../models/meeting.dart';
 import '../providers/meeting_provider.dart';
 import '../providers/auth_provider.dart';
-import '../utils/error_display.dart';
+import '../utils/provider_extensions.dart';
+import '../utils/context_extensions.dart';
+import '../utils/error_handler_extensions.dart';
 import '../widgets/confirm_dialog.dart';
 import 'meeting/chat_area.dart';
 import 'meeting/participants_area.dart';
@@ -57,7 +58,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // 在 didChangeDependencies 中保存 Provider 引用，以便在 dispose 中安全使用
-    _meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    _meetingProvider = context.read<MeetingProvider>();
   }
 
   /// 初始化控制器
@@ -84,7 +85,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
       meeting: widget.meeting,
       onChatMessage: (message) {
         // 检查是否重复消息（避免自己发送的消息重复显示）
-        final authProvider = Provider.of<AuthProvider>(context, listen: false);
+        final authProvider = context.read<AuthProvider>();
         final currentUserId = authProvider.currentUser?.id ?? 0;
         
         if (message.senderUserId == currentUserId) {
@@ -151,7 +152,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   /// 设置监听器
   void _setupListeners() {
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    final meetingProvider = context.read<MeetingProvider>();
 
     // 设置WebSocket消息处理器
     _messageHandler.setupListeners(meetingProvider);
@@ -170,7 +171,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   /// 加载参与者列表
   Future<void> _loadParticipants() async {
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    final meetingProvider = context.read<MeetingProvider>();
     // 立即拉取最新的在线用户列表（一入会就拉取，包括麦克风状态）
     await meetingProvider.loadParticipants();
     // 自动开始定期刷新参与者列表（因为主界面显示参与者）
@@ -181,9 +182,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
   Future<void> _endMeeting() async {
     final confirmed = await ConfirmDialog.showEndMeeting(context: context);
 
-    if (confirmed == true && mounted && context.mounted) {
-      final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    if (confirmed == true && context.canUse) {
+      final meetingProvider = context.read<MeetingProvider>();
       final success = await meetingProvider.endMeeting();
+
+      if (!context.canUse) return;
 
       if (success) {
         // 清理渲染器
@@ -193,18 +196,15 @@ class _MeetingScreenState extends State<MeetingScreen> {
         }
 
         // 返回主界面
-        if (mounted && context.mounted) {
+        context.safeCall(() {
           Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-        }
+        });
       } else {
         // 显示错误信息
-        if (mounted && context.mounted) {
-          ErrorDisplay.showError(
-            context,
-            meetingProvider.error,
-            defaultMessage: '结束会议失败',
-          );
-        }
+        context.showError(
+          meetingProvider.error,
+          defaultMessage: '结束会议失败',
+        );
       }
     }
   }
@@ -213,9 +213,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
   Future<void> _leaveMeeting({bool isHost = false}) async {
     // 如果是主持人，提示应该结束会议
     if (isHost) {
-      if (mounted && context.mounted) {
-        ErrorDisplay.showWarning(
-          context,
+      if (context.canUse) {
+        context.showWarning(
           '主持人离开会议将结束会议，请使用"结束会议"按钮',
         );
       }
@@ -224,9 +223,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
     final confirmed = await ConfirmDialog.showLeaveMeeting(context: context);
 
-    if (confirmed == true && mounted && context.mounted) {
-      final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    if (confirmed == true && context.canUse) {
+      final meetingProvider = context.read<MeetingProvider>();
       await meetingProvider.leaveMeeting();
+
+      if (!context.canUse) return;
 
       // 清理渲染器
       await _localRenderer.dispose();
@@ -235,9 +236,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
       }
 
       // 检查 context 是否仍然有效
-      if (mounted && context.mounted) {
+      context.safeCall(() {
         Navigator.of(context).pop();
-      }
+      });
     }
   }
 
@@ -264,8 +265,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // 使用 listen: false 避免频繁重建，只在需要时手动获取
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    // 使用 read 避免频繁重建，只在需要时手动获取
+    final meetingProvider = context.read<MeetingProvider>();
 
     return PopScope(
       // 拦截返回按钮，只返回不离开会议
@@ -273,9 +274,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
         // 只返回主界面，不离开会议
-        if (mounted && context.mounted) {
+        context.safeCall(() {
           Navigator.of(context).pop();
-        }
+        });
       },
       child: Stack(
         children: [
@@ -288,7 +289,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
               showChat: _showChat,
               unreadMessageCount: _messageController.unreadCount,
               onToggleParticipants: () {
-                final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                final meetingProvider = context.read<MeetingProvider>();
                 setState(() {
                   _showParticipants = !_showParticipants;
                 });
@@ -310,7 +311,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                     // 打开聊天界面时，清除未读消息数量
                     _messageController.clearUnreadCount();
                     _messageController.loadMessages();
-                    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                    final meetingProvider = context.read<MeetingProvider>();
                     _messageController.startPeriodicRefresh(meetingProvider, _showChat);
                   } else {
                     _messageController.stopPeriodicRefresh();
@@ -318,7 +319,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 }
               },
               onShowInfo: () {
-                final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+                final meetingProvider = context.read<MeetingProvider>();
                 if (meetingProvider.currentInvitation == null) {
                   meetingProvider.createInvitation();
                 }

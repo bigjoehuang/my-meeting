@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../../models/message.dart';
 import '../../providers/meeting_provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../utils/error_display.dart';
+import '../../utils/provider_extensions.dart';
+import '../../utils/context_extensions.dart';
+import '../../utils/error_handler_extensions.dart';
 
 /// 消息控制器
 /// 负责管理消息的加载、发送、重试和状态管理
@@ -85,7 +86,7 @@ class MessageController {
     }
 
     // 加载历史消息（包括系统消息）
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    final meetingProvider = context.read<MeetingProvider>();
     _isLoadingMessages = true;
 
     try {
@@ -162,20 +163,17 @@ class MessageController {
 
     // 检查网络连接
     if (!isNetworkConnected) {
-      if (context.mounted) {
-        ErrorDisplay.showSimpleError(
-          context,
-          '网络连接已断开，无法发送消息',
-        );
+      if (context.canUse) {
+        context.showError('网络连接已断开，无法发送消息');
       }
       return;
     }
 
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    final meetingProvider = context.read<MeetingProvider>();
     final signalingService = meetingProvider.signalingService;
 
     // 获取当前用户ID
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = context.read<AuthProvider>();
     final currentUserId = authProvider.currentUser?.id ?? 0;
 
     // 创建临时消息ID
@@ -238,9 +236,8 @@ class MessageController {
         );
         onMessagesChanged?.call();
 
-        if (context.mounted) {
-          ErrorDisplay.showErrorWithAction(
-            context,
+        if (context.canUse) {
+          context.showErrorWithAction(
             '消息发送失败',
             actionLabel: '重试',
             onAction: () {
@@ -264,7 +261,7 @@ class MessageController {
     onMessagesChanged?.call();
 
     // 重新发送
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    final meetingProvider = context.read<MeetingProvider>();
     final signalingService = meetingProvider.signalingService;
 
     try {

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../providers/meeting_provider.dart';
 import '../providers/auth_provider.dart';
-import '../utils/error_display.dart';
+import '../utils/provider_extensions.dart';
+import '../utils/context_extensions.dart';
+import '../utils/error_handler_extensions.dart';
 import '../widgets/confirm_dialog.dart';
 import 'meeting_screen.dart';
 
@@ -33,23 +34,22 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
     }
 
     // 检查用户是否已登录
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = context.read<AuthProvider>();
     if (!authProvider.isLoggedIn) {
-      if (mounted && context.mounted) {
-        ErrorDisplay.showSimpleError(
-          context,
-          '请先登录',
-        );
-        Navigator.of(context).pushReplacementNamed('/login');
+      if (context.canUse) {
+        context.showError('请先登录');
+        context.safeCall(() {
+          Navigator.of(context).pushReplacementNamed('/login');
+        });
       }
       return;
     }
 
-    final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
+    final meetingProvider = context.read<MeetingProvider>();
     
     // 检查用户是否已在其他会议中
     final existingMeeting = await meetingProvider.apiService.getUserActiveMeeting();
-    if (existingMeeting != null && mounted && context.mounted) {
+    if (existingMeeting != null && context.canUse) {
       // 显示确认对话框
       final confirmed = await ConfirmDialog.showLeaveCurrentMeeting(
         context: context,
@@ -57,7 +57,7 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
         action: '创建新会议',
       );
 
-      if (confirmed != true || !mounted || !context.mounted) {
+      if (confirmed != true || !context.canUse) {
         return; // 用户取消
       }
 
@@ -65,11 +65,8 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
       try {
         await meetingProvider.apiService.leaveMeeting(existingMeeting.id);
       } catch (e) {
-        if (mounted && context.mounted) {
-          ErrorDisplay.showSimpleError(
-            context,
-            '离开之前的会议失败: $e',
-          );
+        if (context.canUse) {
+          context.showError(e, defaultMessage: '离开之前的会议失败');
         }
         return;
       }
@@ -81,16 +78,19 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
       maxParticipants: _maxParticipants,
     );
 
-    if (success && meetingProvider.currentMeeting != null && mounted && context.mounted) {
+    if (!context.canUse) return;
+
+    if (success && meetingProvider.currentMeeting != null) {
       // 进入会议界面
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
-        ),
-      );
-    } else if (mounted && context.mounted) {
-      ErrorDisplay.showError(
-        context,
+      context.safeCall(() {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
+          ),
+        );
+      });
+    } else {
+      context.showError(
         meetingProvider.error,
         defaultMessage: '创建会议失败',
       );
@@ -99,7 +99,7 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final meetingProvider = Provider.of<MeetingProvider>(context);
+    final meetingProvider = context.watch<MeetingProvider>();
 
     return Scaffold(
       appBar: AppBar(

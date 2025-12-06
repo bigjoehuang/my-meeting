@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/meeting_provider.dart';
+import '../utils/provider_extensions.dart';
+import '../utils/context_extensions.dart';
 import 'create_meeting_screen.dart';
 import 'join_meeting_screen.dart';
 import 'meeting_screen.dart';
@@ -13,8 +14,8 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final authProvider = Provider.of<AuthProvider>(context);
-    final meetingProvider = Provider.of<MeetingProvider>(context);
+    final authProvider = context.watch<AuthProvider>();
+    final meetingProvider = context.watch<MeetingProvider>();
 
     // 不再自动跳转到会议界面，允许用户在主界面选择返回会议
 
@@ -60,8 +61,10 @@ class HomeScreen extends StatelessWidget {
             onSelected: (value) async {
               if (value == 'logout') {
                 await authProvider.logout();
-                if (context.mounted) {
-                  Navigator.of(context).pushReplacementNamed('/login');
+                if (context.canUse) {
+                  context.safeCall(() {
+                    Navigator.of(context).pushReplacementNamed('/login');
+                  });
                 }
               }
             },
