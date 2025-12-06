@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/meeting.dart';
-import '../../providers/auth_provider.dart';
-import '../../providers/meeting_provider.dart';
-import '../../utils/provider_extensions.dart';
+import '../../providers/auth/auth_notifier.dart';
+import '../../providers/meeting/meeting_notifier.dart';
 import '../../utils/context_extensions.dart';
 import '../../utils/error_handler_extensions.dart';
 import '../../widgets/avatar_widget.dart';
@@ -11,22 +11,24 @@ import '../../widgets/confirm_dialog.dart';
 import '../../screens/meeting/meeting_screen_utils.dart';
 
 /// 参与者列表区域组件
-class ParticipantsArea extends StatelessWidget {
+class ParticipantsArea extends ConsumerWidget {
   final List<Participant> participants;
   final int? currentSpeakerId;
   final Meeting meeting;
-  final MeetingProvider meetingProvider;
+  final MeetingNotifier meetingNotifier;
 
   const ParticipantsArea({
     super.key,
     required this.participants,
     this.currentSpeakerId,
     required this.meeting,
-    required this.meetingProvider,
+    required this.meetingNotifier,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authNotifierProvider);
+    final meetingState = ref.watch(meetingNotifierProvider);
     return Container(
       color: Colors.grey[100],
       child: Column(
@@ -135,9 +137,8 @@ class ParticipantsArea extends StatelessWidget {
                             children: [
                               Builder(
                                 builder: (context) {
-                                  final authProvider = context.read<AuthProvider>();
-                                  final currentUserId = authProvider.currentUser?.id;
-                                  final currentHostUserId = meetingProvider.currentMeeting?.hostUserId ?? meeting.hostUserId;
+                                  final currentUserId = authState.currentUser?.id;
+                                  final currentHostUserId = meetingState.currentMeeting?.hostUserId ?? meeting.hostUserId;
                                   final isHost = currentHostUserId == currentUserId;
                                   final isSelf = participant.userId == currentUserId;
                                   
@@ -163,9 +164,8 @@ class ParticipantsArea extends StatelessWidget {
                               // 主持人可以控制其他人的麦克风和移除参会者
                               Builder(
                                 builder: (context) {
-                                  final authProvider = context.read<AuthProvider>();
-                                  final currentUserId = authProvider.currentUser?.id;
-                                  final currentHostUserId = meetingProvider.currentMeeting?.hostUserId ?? meeting.hostUserId;
+                                  final currentUserId = authState.currentUser?.id;
+                                  final currentHostUserId = meetingState.currentMeeting?.hostUserId ?? meeting.hostUserId;
                                   final isCurrentHost = currentHostUserId == currentUserId;
                                   
                                   if (isCurrentHost && !participant.isHost) {
@@ -179,11 +179,11 @@ class ParticipantsArea extends StatelessWidget {
                                             color: participant.isMuted ? Colors.green : Colors.orange,
                                           ),
                                           onPressed: () async {
-                                            final success = await meetingProvider.controlParticipantMute(
+                                            final success = await meetingNotifier.controlParticipantMute(
                                               participant.userId,
                                               !participant.isMuted,
                                             );
-                                            if (context.canUse) {
+                                            if (context.mounted) {
                                               if (success) {
                                                 context.showSuccess(
                                                   participant.isMuted
@@ -210,9 +210,9 @@ class ParticipantsArea extends StatelessWidget {
                                                   ? participant.nickname
                                                   : participant.username,
                                             );
-                                            if (confirmed == true && context.canUse) {
-                                              final success = await meetingProvider.transferHost(participant.userId);
-                                              if (context.canUse) {
+                                            if (confirmed == true && context.mounted) {
+                                              final success = await meetingNotifier.transferHost(participant.userId);
+                                              if (context.mounted) {
                                                 if (success) {
                                                   context.showSuccess(
                                                     '主持人身份已转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
@@ -239,16 +239,17 @@ class ParticipantsArea extends StatelessWidget {
                                                   : participant.username,
                                             );
                                             
-                                            if (confirmed == true && context.canUse) {
-                                              final success = await meetingProvider.removeParticipant(participant.userId);
-                                              if (context.canUse) {
+                                            if (confirmed == true && context.mounted) {
+                                              final success = await meetingNotifier.removeParticipant(participant.userId);
+                                              if (context.mounted) {
                                                 if (success) {
                                                   context.showSuccess(
                                                     '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
                                                   );
                                                 } else {
+                                                  final errorState = ref.read(meetingNotifierProvider);
                                                   context.showError(
-                                                    meetingProvider.error,
+                                                    errorState.error,
                                                     defaultMessage: '移除失败',
                                                   );
                                                 }

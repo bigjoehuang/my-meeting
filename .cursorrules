@@ -41,3 +41,1562 @@
 - md文件统一到 docs/ 目录下，不要在其他地方创建md文件
 - 前端的组件代码,要换行隔开
 
+## Flutter/Dart 开发规则
+
+### 1. 代码风格和命名规范
+
+1. **命名规范**
+   - 类名使用 PascalCase：`MeetingProvider`, `ApiService`
+   - 变量和方法名使用 camelCase：`currentMeeting`, `createMeeting()`
+   - 私有成员使用下划线前缀：`_currentMeeting`, `_isLoading`
+   - 常量使用 lowerCamelCase：`maxParticipants`
+   - 文件名使用 snake_case：`meeting_provider.dart`, `api_service.dart`
+   - 扩展方法文件命名：`xxx_extensions.dart`（如 `date_time_extensions.dart`）
+   - 混入文件命名：`xxx_mixin.dart`（如 `voice_detection_mixin.dart`）
+   - 接口/抽象类命名：使用 `I` 前缀或 `Abstract` 前缀（如 `IRepository`, `AbstractRepository`）
+   - 枚举类型使用 PascalCase，枚举值使用 camelCase：`enum MeetingStatus { active, ended, cancelled }`
+
+2. **注释规范**
+   - 所有公共 API 必须使用中文注释
+   - 使用 `///` 进行文档注释，使用 `//` 进行行内注释
+   - 复杂逻辑必须添加行内注释说明
+   - 方法注释应包含参数说明和返回值说明
+
+3. **代码格式和类型安全**
+   - 组件代码之间要换行隔开（至少一个空行）
+   - 文件行数不超过 1000 行，超过时应拆分为多个文件
+   - 使用 `flutter format` 格式化代码
+   - 导入语句按以下顺序分组：
+     1. Dart SDK 导入
+     2. Flutter 包导入
+     3. 第三方包导入
+     4. 项目内部导入（使用相对路径）
+   
+   - **类型安全（严格类型）**：
+     - **禁止使用 `dynamic`**，除非绝对必要（如 JSON 解析的中间步骤）
+     - 使用明确的类型声明：`List<String>` 而不是 `List`
+     - 使用泛型提高类型安全：`Future<T>`, `List<T>`
+     - 使用 `Object?` 而不是 `dynamic`（如果确实需要任意类型）
+     - 使用类型推断，但保持可读性：`final name = 'John'` 而不是 `final String name = 'John'`（简单类型）
+     - 复杂类型必须显式声明：`final List<Map<String, dynamic>> users = []`
+     - 使用 `late` 关键字时，必须确保在使用前已初始化
+     - 使用 `?` 和 `!` 操作符时，必须确保空安全
+   
+   - **变量声明规范**：
+     - **`const`**：编译时常量，用于不会改变的值（如颜色、尺寸、字符串常量）
+       ```dart
+       const primaryColor = Colors.blue;
+       const maxRetries = 3;
+       const defaultPadding = EdgeInsets.all(16.0);
+       ```
+     - **`final`**：运行时常量，初始化后不可变（优先使用）
+       ```dart
+       final meetingId = widget.meeting.id;
+       final apiService = ApiService(authService);
+       ```
+     - **`late`**：延迟初始化，必须在访问前初始化
+       ```dart
+       late final ApiService _apiService; // 在构造函数或 initState 中初始化
+       late final Timer _refreshTimer; // 确保在使用前初始化
+       ```
+     - **普通变量**：仅在需要重新赋值时使用
+       ```dart
+       int counter = 0; // 需要修改
+       String? errorMessage; // 可能为 null，需要重新赋值
+       ```
+     - **最佳实践**：
+       - 优先使用 `final`，除非需要重新赋值
+       - Widget 构造函数参数使用 `final`
+       - 使用 `const` 构造函数优化性能（如 `const SizedBox()`）
+       - 避免不必要的可变状态
+
+### 2. 架构和设计模式
+
+1. **项目结构（推荐分层架构）**
+   - **Data 层**（数据层）：
+     - `data/models/` - 数据模型（使用 json_serializable 或 freezed）
+     - `data/repositories/` - 数据仓库（封装 API 调用、本地存储等）
+     - `data/datasources/` - 数据源（remote、local）
+     - `data/api/` - API 客户端（Retrofit、Dio）
+   
+   - **Domain 层**（业务逻辑层）：
+     - `domain/entities/` - 业务实体（纯 Dart 类，不依赖框架）
+     - `domain/repositories/` - 仓库接口（抽象接口）
+     - `domain/usecases/` - 用例（单一职责的业务逻辑）
+     - `domain/services/` - 业务服务（WebRTC、信令等）
+   
+   - **Presentation 层**（展示层）：
+     - `presentation/providers/` - 状态管理（⚠️ 当前使用 Provider + ChangeNotifier，计划迁移到 Riverpod，见第15节）
+     - `presentation/screens/` - 页面组件
+     - `presentation/widgets/` - 可复用组件
+     - `presentation/theme/` - 主题配置
+   
+   - **通用层**：
+     - `core/utils/` - 工具类和扩展方法
+     - `core/config/` - 配置文件
+     - `core/constants/` - 常量定义
+     - `core/errors/` - 错误处理
+   
+   **注意**：
+   - 如果项目尚未采用分层架构，可以逐步迁移。新功能必须遵循分层架构。
+   - **状态管理迁移**：当前使用 Provider，新功能建议直接使用 Riverpod（见第15节迁移规范）。
+
+2. **代码复用和抽取**
+   - **消除重复代码**：
+     - 将重复逻辑提取为独立方法或类
+     - 使用 mixin 共享行为（如 `VoiceDetectionMixin`）
+     - 使用扩展方法（extension）增强类型功能
+     - 创建基础 Widget 类，避免重复的 UI 代码
+   
+   - **公共逻辑抽取**：
+     - 网络请求逻辑统一在 Repository 层
+     - 错误处理逻辑统一在 ErrorHandler
+     - 验证逻辑提取为独立的 Validator 类
+     - 格式化逻辑使用扩展方法（如 `DateTimeExtension`）
+   
+   - **代码组织原则**：
+     - 单一职责原则：每个类/方法只做一件事
+     - DRY 原则：不要重复自己
+     - 关注点分离：UI、业务逻辑、数据访问分离
+
+2. **Provider 状态管理规范（当前使用，计划迁移到 Riverpod）**
+   
+   **⚠️ 迁移说明**：
+   - 当前项目使用 Provider + ChangeNotifier 进行状态管理
+   - 计划迁移到 Riverpod（见第15节详细迁移规范）
+   - 新功能建议直接使用 Riverpod
+   - 现有代码可以逐步迁移，迁移过程中保持功能不变
+   
+   **当前 Provider 使用规范**：
+   - 使用 `context.read<T>()` 获取 Provider（不监听变化，用于一次性操作）
+   - 使用 `context.watch<T>()` 监听 Provider 变化（用于需要响应式更新的 Widget）
+   - 在 `dispose` 中必须清理所有资源（停止定时器、取消订阅等）
+   - 使用 mixin 组织相关功能（如 `VoiceDetectionMixin`, `ParticipantManagerMixin`）
+   - Provider 类应继承 `ChangeNotifier`，状态变化时调用 `notifyListeners()`
+   - 避免在 Provider 中直接访问 `BuildContext`，通过参数传递依赖
+
+3. **Service 层规范**
+   - Service 类应该是无状态的（不保存 UI 相关状态）
+   - 通过构造函数依赖注入传递依赖
+   - 每个 Service 负责单一职责
+   - Service 方法应返回 Future，便于错误处理
+   - 使用 `debugPrint` 记录关键操作日志
+
+4. **Model 规范（推荐使用 freezed）**
+   - **优先使用 `freezed`** 创建不可变模型类（官方推荐）
+     ```dart
+     @freezed
+     class Meeting with _$Meeting {
+       const factory Meeting({
+         required int id,
+         required String title,
+         String? description,
+       }) = _Meeting;
+       
+       factory Meeting.fromJson(Map<String, dynamic> json) => _$MeetingFromJson(json);
+     }
+     ```
+     - 优点：不可变性、值相等性、模式匹配、代码生成
+     - 使用 `freezed` 时，添加依赖：`freezed_annotation`, `json_annotation`, `freezed`, `json_serializable`
+   
+   - **或使用 `json_serializable`**（传统方式）
+     - 所有模型类必须实现 `fromJson` 和 `toJson` 方法
+     - 使用 `@JsonSerializable()` 注解
+     - 字段使用明确的类型，避免 `dynamic`
+     - 可选字段使用 `?` 标记
+   
+   - **模型类规范**：
+     - 所有字段使用 `final`（不可变）
+     - 使用 `copyWith` 方法创建修改后的副本（freezed 自动生成）
+     - 实现 `toString`, `hashCode`, `==` 方法（freezed 自动生成）
+     - 修改模型后必须运行代码生成
+
+### 3. 错误处理规范
+
+1. **统一错误处理**
+   - 使用 `ErrorHandler.getFriendlyMessage()` 将技术性错误转换为友好的用户提示
+   - 使用扩展方法 `context.showError()` 显示错误消息
+   - 所有 API 调用必须使用 try-catch 捕获异常
+   - 错误消息必须是中文，对用户友好
+
+2. **错误日志和文档**
+   - 使用 `debugPrint` 记录详细错误信息（包含异常类型、堆栈、请求详情等）
+   - 用户看到的是友好消息，开发者看到的是详细日志
+   - 关键操作使用 emoji 前缀标识（如 `📝 [用户操作]`, `❌ [错误]`, `✅ [成功]`）
+   - 使用结构化日志格式，便于调试和追踪
+   
+   - **文档注释规范**：
+     - 所有公共 API（类、方法、属性）必须使用 `///` 文档注释
+     - 文档注释应包含：
+       - 功能描述（中文）
+       - 参数说明（使用 `[paramName]` 格式）
+       - 返回值说明（使用 `Returns` 关键字）
+       - 异常说明（使用 `Throws` 关键字）
+       - 使用示例（复杂方法）
+     ```dart
+     /// 创建会议
+     /// 
+     /// [title] 会议标题，不能为空
+     /// [description] 会议描述，可选
+     /// [maxParticipants] 最大参与者数量，默认为 100
+     /// 
+     /// Returns 创建的会议对象，如果失败返回 null
+     /// 
+     /// Throws [Exception] 当创建失败时抛出异常
+     Future<Meeting?> createMeeting(
+       String title, {
+       String description = '',
+       int maxParticipants = 100,
+     }) async {
+       // ...
+     }
+     ```
+
+3. **错误处理模式（增强版）**
+   ```dart
+   /// 创建会议（带完整错误处理）
+   Future<Meeting?> createMeeting(String title) async {
+     try {
+       final result = await apiService.createMeeting(title);
+       return result;
+     } on DioException catch (e) {
+       // 特定异常类型处理
+       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '创建会议失败');
+       debugPrint('创建会议失败: $e');
+       throw Exception(friendlyMessage);
+     } catch (e, stackTrace) {
+       // 通用异常处理，记录堆栈
+       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '操作失败，请稍后重试');
+       debugPrint('未预期的错误: $e\n堆栈: $stackTrace');
+       throw Exception(friendlyMessage);
+     }
+   }
+   ```
+   
+   - **异常处理最佳实践**：
+     - 使用 `on SpecificException catch (e)` 处理特定异常
+     - 使用 `catch (e, stackTrace)` 捕获所有异常并记录堆栈
+     - 不要捕获异常后静默忽略（除非有明确理由）
+     - 在适当层级处理异常（Service 层或 UI 层）
+     - 使用 Result 类型（如 `Result<T>`）替代抛出异常（可选，更函数式）
+
+### 4. API 集成规范
+
+1. **Retrofit 使用**
+   - API 接口定义在 `api/api_client.dart` 中
+   - 使用 `@RestApi()` 注解定义接口
+   - 使用统一的 `ApiResponse<T>` 响应模型
+   - 使用 `response.getDataOrThrow()` 获取数据或抛出异常
+   - API 方法必须使用适当的 HTTP 注解（`@GET`, `@POST`, `@PUT`, `@DELETE` 等）
+
+2. **Dio 配置**
+   - 统一使用 `DioClient` 管理 Dio 实例
+   - 在 `DioClient` 中配置拦截器、超时、错误处理等
+   - 自动添加认证 token（通过拦截器）
+   - 服务器地址变更时调用 `reinitialize()` 重新初始化
+
+3. **代码生成**
+   - 使用 `json_serializable` 生成序列化代码（`.g.dart` 文件）
+   - 使用 `retrofit_generator` 生成 API 客户端代码（`.g.dart` 文件）
+   - 修改模型或 API 接口后必须运行：`flutter pub run build_runner build --delete-conflicting-outputs`
+   - 提交代码前确保所有 `.g.dart` 文件已生成且是最新的
+
+4. **API Service 封装**
+   - 在 `ApiService` 类中封装所有 API 调用
+   - 每个 API 方法应捕获异常并转换为友好消息
+   - 特殊错误情况应单独处理（如用户已在其他会议中）
+
+### 5. Context 安全使用规范
+
+1. **Mounted 检查**
+   - 所有异步操作后必须检查 `context.mounted`
+   - 使用扩展方法 `context.safeCall()` 安全执行回调
+   - 使用 `context.safeGet<T>()` 安全获取值
+   - 使用 `context.safeCallAfterAsync()` 在异步操作后安全执行回调
+
+2. **Provider 访问**
+   - 使用 `context.read<T>()` 进行一次性访问（不监听）
+   - 使用 `context.watch<T>()` 进行响应式访问（监听变化）
+   - 在 `dispose` 中保存 Provider 引用，避免通过 context 访问已销毁的 widget
+   - 使用扩展方法 `context.getProviderOrNull<T>()` 安全获取 Provider
+
+3. **生命周期管理**
+   - 在 `initState` 中初始化控制器和状态
+   - 在 `didChangeDependencies` 中获取 Provider 引用（如果需要）
+   - 在 `dispose` 中清理所有资源（控制器、监听器、定时器等）
+   - 避免在 `build` 方法中创建控制器或执行耗时操作
+
+### 6. Widget 和 UI 规范
+
+1. **Widget 类型选择**
+   - 无状态组件使用 `StatelessWidget`
+   - 有状态组件使用 `StatefulWidget`
+   - 复杂组件使用 `RepaintBoundary` 优化性能
+   - 使用 `const` 构造函数优化性能（如果可能）
+   - 优先使用 `const` Widget，减少重建
+
+2. **Theme 和样式管理（官方推荐）**
+   - **使用 Theme 统一管理样式**：
+     ```dart
+     // 在 MaterialApp 中定义主题
+     MaterialApp(
+       theme: ThemeData(
+         primarySwatch: Colors.blue,
+         textTheme: TextTheme(
+           headlineLarge: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+         ),
+       ),
+     )
+     ```
+   - **使用 Theme.of(context)` 获取主题**：
+     ```dart
+     final theme = Theme.of(context);
+     final color = theme.primaryColor;
+     final textStyle = theme.textTheme.headlineLarge;
+     ```
+   - **创建自定义 Theme Extension**（Flutter 3.0+）：
+     ```dart
+     @immutable
+     class AppColors extends ThemeExtension<AppColors> {
+       final Color meetingBackground;
+       final Color participantCard;
+       
+       const AppColors({
+         required this.meetingBackground,
+         required this.participantCard,
+       });
+       
+       @override
+       AppColors copyWith({...}) { ... }
+       
+       @override
+       AppColors lerp(AppColors? other, double t) { ... }
+     }
+     ```
+   - **使用扩展方法增强 Theme**：
+     ```dart
+     extension ThemeExtension on BuildContext {
+       AppColors get appColors => Theme.of(this).extension<AppColors>()!;
+     }
+     ```
+
+3. **性能优化**
+   - **详细性能优化规范见第13节**
+   - 主要优化点：
+     - 使用 `RepaintBoundary` 隔离频繁重绘的组件
+     - 使用 `LayoutBuilder` 确保布局稳定
+     - 避免在 `build` 方法中创建大量对象或执行耗时操作
+     - 使用 `ListView.builder` 而不是 `ListView` 处理长列表
+     - 合理使用 `Consumer` 或 `Selector` 减少不必要的重建
+     - 使用 `const` 构造函数和 `const` Widget（见第1节变量声明规范）
+     - 使用 `AutomaticKeepAliveClientMixin` 保持列表项状态（见第13节详细说明）
+
+4. **组件组织**
+   - 大组件拆分为多个子组件（每个组件职责单一）
+   - 可复用逻辑提取为 mixin 或工具类
+   - 组件代码之间要换行隔开（至少一个空行）
+   - 相关功能组织在同一目录下（如 `meeting/` 目录）
+   - 创建基础 Widget 类，避免重复代码
+
+5. **UI 状态管理**
+   - 局部 UI 状态使用 `StatefulWidget` 的 `setState`
+   - 全局状态使用 Provider
+   - 避免在 Widget 中保存业务逻辑，应放在 Provider 或 Service 中
+   - 使用 `ValueNotifier` 和 `ValueListenableBuilder` 处理简单状态
+
+6. **扩展方法（Extension）使用**
+   - **使用扩展方法增强类型功能**（官方推荐）：
+     ```dart
+     extension DateTimeExtension on DateTime {
+       /// 格式化为友好的时间显示
+       String toFriendlyString() {
+         final now = DateTime.now();
+         final difference = now.difference(this);
+         if (difference.inDays == 0) {
+           return '今天 ${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+         }
+         return '${year}-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+       }
+     }
+     ```
+   - **扩展方法组织**：
+     - 按类型组织：`string_extensions.dart`, `date_time_extensions.dart`
+     - 按功能组织：`validation_extensions.dart`, `formatting_extensions.dart`
+   - **使用扩展方法替代工具类**（更符合 Dart 风格）
+
+### 7. 异步操作规范
+
+1. **Future 处理**
+   - 所有异步操作必须正确处理错误
+   - 使用 `async/await` 而不是 `then/catchError`（除非必要）
+   - 长时间运行的操作应显示加载指示器
+
+2. **Stream 处理**
+   - 使用 `StreamBuilder` 处理流数据
+   - 在 `dispose` 中取消订阅 Stream
+   - WebSocket 连接应在适当时机断开
+
+### 8. 编译和检查
+
+1. **编译检查**
+   - 所有代码修改后必须运行 `flutter analyze` 检查
+   - 修复所有编译错误和警告
+   - 确保代码生成文件（`.g.dart`）是最新的
+   - 提交前确保代码可以正常编译和运行
+
+2. **代码生成**
+   - 修改模型后运行：`flutter pub run build_runner build --delete-conflicting-outputs`
+   - 修改 API 接口后运行代码生成
+   - 提交前确保所有 `.g.dart` 文件已生成
+
+3. **依赖管理**
+   - 使用 `pubspec.yaml` 管理依赖
+   - 定期更新依赖版本（注意兼容性）
+   - 添加新依赖后运行 `flutter pub get`
+
+### 9. 特殊注意事项
+
+1. **WebRTC 相关**
+   - 使用 `flutter_webrtc` 包进行音视频通信
+   - 在适当时机初始化、创建 offer/answer、处理 ICE candidate
+   - 在 `dispose` 中清理所有 WebRTC 资源
+
+2. **WebSocket 相关**
+   - 使用 `web_socket_channel` 进行实时通信
+   - 实现心跳机制保持连接
+   - 处理连接断开和重连逻辑
+
+3. **本地存储**
+   - 使用 `shared_preferences` 存储简单配置
+   - 敏感信息不应存储在本地（如密码）
+
+4. **网络状态**
+   - 使用 `connectivity_plus` 检测网络状态
+   - 在网络断开时显示提示
+   - 实现离线消息队列（如需要）
+
+### 10. Flutter 官方推荐最佳实践
+
+1. **使用 freezed 创建不可变数据类**
+   - 优先使用 `freezed` 而不是手动实现不可变类
+   - 自动生成 `copyWith`, `toString`, `==`, `hashCode`
+   - 支持模式匹配和联合类型
+
+2. **使用 Extension 增强类型**
+   - 使用扩展方法而不是工具类（更符合 Dart 风格）
+   - 为常用类型创建扩展（如 `String`, `DateTime`, `BuildContext`）
+   - 扩展方法应放在对应的 `xxx_extensions.dart` 文件中
+
+3. **使用 Theme 和 ThemeExtension**
+   - 统一使用 `Theme.of(context)` 获取主题
+   - 创建自定义 `ThemeExtension` 管理应用特定颜色和样式
+   - 避免硬编码颜色和样式值
+
+4. **代码生成工具**
+   - **freezed**：不可变数据类和联合类型
+   - **json_serializable**：JSON 序列化
+   - **retrofit_generator**：API 客户端生成
+   - **build_runner**：运行代码生成
+
+5. **类型安全**
+   - 避免使用 `dynamic`，使用明确的类型
+   - 使用泛型提高代码复用和类型安全
+   - 充分利用 Dart 的空安全特性
+   - 使用 `late` 时确保在使用前初始化
+
+6. **性能优化**
+   - **详细性能优化规范见第13节**
+   - 主要优化点：使用 `const` 构造函数、`RepaintBoundary`、`ListView.builder` 等
+
+7. **代码组织**
+   - **详细代码组织规范见第2节**
+   - 主要原则：遵循分层架构、消除重复代码、使用 mixin、保持文件职责单一
+
+### 11. Flutter UI 规范（官方最佳实践）
+
+1. **Build 方法拆分**
+   - **必须拆分过长的 build 方法**（超过 50 行应拆分）
+   - 将复杂 UI 拆分为多个子 Widget
+   - 每个子 Widget 应职责单一，便于测试和维护
+   - 示例：
+     ```dart
+     // ❌ 错误：build 方法过长
+     @override
+     Widget build(BuildContext context) {
+       return Scaffold(
+         appBar: AppBar(...),
+         body: Column(
+           children: [
+             // 100+ 行代码...
+           ],
+         ),
+       );
+     }
+     
+     // ✅ 正确：拆分为子 Widget
+     @override
+     Widget build(BuildContext context) {
+       return Scaffold(
+         appBar: _buildAppBar(),
+         body: _buildBody(),
+       );
+     }
+     
+     Widget _buildAppBar() { ... }
+     Widget _buildBody() { ... }
+     ```
+
+2. **Const 构造函数使用**
+   - **详细 const 使用规范见第1节变量声明规范**
+   - **优先使用 const 构造函数**，减少不必要的重建
+   - 所有静态 Widget 必须使用 const
+   - 示例：
+     ```dart
+     // ❌ 错误：未使用 const
+     SizedBox(height: 16);
+     Text('Hello');
+     Icon(Icons.home);
+     
+     // ✅ 正确：使用 const
+     const SizedBox(height: 16);
+     const Text('Hello');
+     const Icon(Icons.home);
+     ```
+
+3. **布局优化（Spacing、Padding、SizedBox）**
+   - **使用统一的间距常量**：
+     ```dart
+     class AppSpacing {
+       static const double xs = 4.0;
+       static const double sm = 8.0;
+       static const double md = 16.0;
+       static const double lg = 24.0;
+       static const double xl = 32.0;
+     }
+     ```
+   - **使用 SizedBox 而不是 Container 创建空白**：
+     ```dart
+     // ❌ 错误：使用 Container
+     Container(height: 16);
+     
+     // ✅ 正确：使用 SizedBox
+     const SizedBox(height: 16);
+     ```
+   - **使用 Padding 而不是 Container 添加内边距**：
+     ```dart
+     // ❌ 错误：使用 Container
+     Container(padding: EdgeInsets.all(16), child: ...);
+     
+     // ✅ 正确：使用 Padding
+     Padding(
+       padding: const EdgeInsets.all(16),
+       child: ...,
+     );
+     ```
+
+4. **StatefulWidget vs StatelessWidget**
+   - **优先使用 StatelessWidget**，除非确实需要状态
+   - 如果 Widget 只依赖外部传入的数据，使用 StatelessWidget
+   - 只有需要内部状态管理时才使用 StatefulWidget
+   - 示例：
+     ```dart
+     // ❌ 错误：不需要状态却使用 StatefulWidget
+     class MyWidget extends StatefulWidget {
+       final String title;
+       MyWidget({required this.title});
+     }
+     
+     // ✅ 正确：使用 StatelessWidget
+     class MyWidget extends StatelessWidget {
+       final String title;
+       const MyWidget({required this.title});
+     }
+     ```
+
+5. **避免嵌套过深**
+   - **使用 LayoutBuilder 或 Flex 简化布局**
+   - 嵌套深度不应超过 5 层
+   - 使用 Row/Column 的 mainAxisAlignment 和 crossAxisAlignment 减少嵌套
+   - 示例：
+     ```dart
+     // ❌ 错误：嵌套过深
+     Container(
+       child: Column(
+         children: [
+           Row(
+             children: [
+               Container(
+                 child: Column(...),
+               ),
+             ],
+           ),
+         ],
+       ),
+     );
+     
+     // ✅ 正确：使用 LayoutBuilder 或简化嵌套
+     LayoutBuilder(
+       builder: (context, constraints) {
+         return _buildContent(constraints);
+       },
+     );
+     ```
+
+### 12. 项目目录结构重构方案（Feature-First 模式）
+
+1. **推荐目录结构**
+   ```
+   lib/
+   ├── core/                    # 核心通用能力
+   │   ├── config/              # 配置
+   │   ├── constants/           # 常量
+   │   ├── errors/              # 错误处理
+   │   ├── router/              # 路由
+   │   ├── theme/               # 主题
+   │   └── utils/               # 工具类
+   │
+   ├── shared/                  # 共享模块
+   │   ├── widgets/             # 共享 Widget
+   │   ├── models/              # 共享模型
+   │   └── services/            # 共享服务
+   │
+   ├── features/               # 功能模块（Feature-First）
+   │   ├── auth/               # 认证模块
+   │   │   ├── data/
+   │   │   │   ├── api/        # API 接口
+   │   │   │   ├── model/      # 数据模型
+   │   │   │   └── repository/ # 数据仓库
+   │   │   ├── application/
+   │   │   │   ├── provider/   # Provider
+   │   │   │   ├── notifier/    # Notifier
+   │   │   │   └── usecase/     # 用例
+   │   │   └── presentation/
+   │   │       ├── ui/          # 页面
+   │   │       └── widget/      # Widget
+   │   │
+   │   ├── meeting/             # 会议模块
+   │   │   ├── data/
+   │   │   ├── application/
+   │   │   └── presentation/
+   │   │
+   │   └── chat/                # 聊天模块
+   │       ├── data/
+   │       ├── application/
+   │       └── presentation/
+   │
+   └── main.dart
+   ```
+
+2. **各层职责说明**
+   - **data 层**：
+     - `api/` - API 接口定义（Retrofit）
+     - `model/` - 数据模型（json_serializable/freezed）
+     - `repository/` - 数据仓库实现（封装 API 调用、本地存储）
+   
+   - **application 层**：
+     - `provider/` - 状态管理（⚠️ 当前为 Provider + ChangeNotifier，迁移后为 Riverpod Notifier）
+     - `notifier/` - 状态通知器（Riverpod Notifier，用于复杂状态）
+     - `usecase/` - 业务用例（单一职责的业务逻辑）
+   
+   - **presentation 层**：
+     - `ui/` - 页面组件（Screen）
+     - `widget/` - 功能相关的 Widget
+   
+   - **core 和 shared**：
+     - `core/` - 核心通用能力（不依赖业务逻辑）
+     - `shared/` - 跨功能模块共享的组件
+
+3. **迁移策略**
+   - 新功能必须遵循 feature-first 结构
+   - 现有代码可以逐步迁移
+   - 优先迁移核心功能（如 meeting、auth）
+
+### 13. 代码性能优化规范
+
+1. **避免重复 Build 重成本对象**
+   - **缓存重成本对象**（如 Theme、MediaQuery、TextStyle）
+   - 在 build 方法外创建常量对象
+   - 示例：
+     ```dart
+     // ❌ 错误：每次 build 都创建新对象
+     @override
+     Widget build(BuildContext context) {
+       final theme = Theme.of(context);
+       final textStyle = TextStyle(fontSize: 16, color: theme.primaryColor);
+       return Text('Hello', style: textStyle);
+     }
+     
+     // ✅ 正确：缓存对象或使用 const
+     class MyWidget extends StatelessWidget {
+       static const _textStyle = TextStyle(fontSize: 16);
+       
+       @override
+       Widget build(BuildContext context) {
+         final theme = Theme.of(context);
+         final textStyle = _textStyle.copyWith(color: theme.primaryColor);
+         return Text('Hello', style: textStyle);
+       }
+     }
+     ```
+
+2. **合理使用 const 和缓存对象**
+   - **所有静态 Widget 使用 const**
+   - **缓存计算结果**（使用 `late final` 或 `memoization`）
+   - 示例：
+     ```dart
+     class ExpensiveWidget extends StatelessWidget {
+       final List<int> data;
+       
+       // ✅ 正确：缓存计算结果
+       late final int _sum = data.fold(0, (a, b) => a + b);
+       
+       @override
+       Widget build(BuildContext context) {
+         return Text('Sum: $_sum');
+       }
+     }
+     ```
+
+3. **避免无意义的 setState**
+   - **只在状态真正改变时调用 setState**
+   - 使用条件判断避免不必要的更新
+   - 示例：
+     ```dart
+     // ❌ 错误：无意义 setState
+     void updateCounter(int newValue) {
+       setState(() {
+         _counter = newValue; // 即使值相同也调用 setState
+       });
+     }
+     
+     // ✅ 正确：检查值是否改变
+     void updateCounter(int newValue) {
+       if (_counter != newValue) {
+         setState(() {
+           _counter = newValue;
+         });
+       }
+     }
+     ```
+
+4. **列表优化（ListView.builder / GridView.builder）**
+   - **必须使用 ListView.builder 处理长列表**
+   - 使用 `itemExtent` 或 `prototypeItem` 优化性能
+   - 示例：
+     ```dart
+     // ❌ 错误：使用 ListView
+     ListView(
+       children: items.map((item) => ItemWidget(item)).toList(),
+     );
+     
+     // ✅ 正确：使用 ListView.builder
+     ListView.builder(
+       itemCount: items.length,
+       itemExtent: 80, // 固定高度优化性能
+       itemBuilder: (context, index) {
+         return ItemWidget(items[index]);
+       },
+     );
+     ```
+
+5. **优化动画控制器和滚动监听**
+   - **在 dispose 中必须释放动画控制器**
+   - 使用 `SingleTickerProviderStateMixin` 或 `TickerProviderStateMixin`
+   - 滚动监听使用 `NotificationListener` 而不是直接监听 ScrollController
+   - 示例：
+     ```dart
+     class MyWidget extends StatefulWidget {
+       @override
+       _MyWidgetState createState() => _MyWidgetState();
+     }
+     
+     class _MyWidgetState extends State<MyWidget>
+         with SingleTickerProviderStateMixin {
+       late final AnimationController _controller;
+       
+       @override
+       void initState() {
+         super.initState();
+         _controller = AnimationController(
+           vsync: this,
+           duration: Duration(seconds: 1),
+         );
+       }
+       
+       @override
+       void dispose() {
+         _controller.dispose(); // ✅ 必须释放
+         super.dispose();
+       }
+     }
+     ```
+
+6. **AutomaticKeepAliveClientMixin 使用建议**
+   - **在需要保持状态的列表项中使用**
+   - 适用于包含复杂 Widget（如视频播放器、表单）的列表项
+   - 示例：
+     ```dart
+     class KeepAliveItem extends StatefulWidget {
+       @override
+       _KeepAliveItemState createState() => _KeepAliveItemState();
+     }
+     
+     class _KeepAliveItemState extends State<KeepAliveItem>
+         with AutomaticKeepAliveClientMixin {
+       @override
+       bool get wantKeepAlive => true; // 保持状态
+       
+       @override
+       Widget build(BuildContext context) {
+         super.build(context); // ✅ 必须调用
+         return ComplexWidget();
+       }
+     }
+     ```
+   - **何时使用**：
+     - 列表项包含复杂 Widget（视频、动画、表单）
+     - 需要保持滚动位置和状态
+     - 避免频繁重建影响性能
+   - **何时不使用**：
+     - 简单列表项（纯文本、图标）
+     - 不需要保持状态的列表项
+
+### 14. Code Review 检查清单
+
+1. **潜在 Bug 和类型隐患检查**
+   - **空指针检查**：
+     - 所有可空类型必须进行 null 检查
+     - 使用 `?.` 和 `??` 安全访问
+     - 使用 `!` 时必须确保值不为 null
+   
+   - **类型安全**：
+     - 避免使用 `dynamic`
+     - 使用明确的类型声明
+     - 检查类型转换是否安全
+   
+   - **异步操作**：
+     - 检查 `context.mounted` 在异步操作后
+     - 确保所有 Future 都有错误处理
+     - 检查 Stream 订阅是否在 dispose 中取消
+
+2. **Dart/Flutter 风格规范检查**
+   - **命名规范**：
+     - 类名：PascalCase
+     - 变量/方法：camelCase
+     - 私有成员：下划线前缀
+     - 常量：lowerCamelCase
+   
+   - **代码格式**：
+     - 使用 `flutter format` 格式化
+     - 导入语句按顺序分组
+     - 组件代码之间换行隔开
+   
+   - **注释规范**：
+     - 公共 API 必须有文档注释
+     - 复杂逻辑必须有行内注释
+
+3. **命名、职责分离、文件组织检查**
+   - **命名合理性**：
+     - 类名清晰表达职责
+     - 方法名是动词，表达操作
+     - 变量名清晰表达含义
+   
+   - **职责分离**：
+     - 每个类只负责一个职责
+     - Widget 不包含业务逻辑
+     - Service 不包含 UI 逻辑
+   
+   - **文件组织**：
+     - 遵循 feature-first 结构
+     - 相关文件组织在同一目录
+     - 文件行数不超过 1000 行
+
+4. **UI 卡顿和重复 Rebuild 检查**
+   - **性能问题**：
+     - 检查是否有不必要的 setState
+     - 检查 build 方法是否创建重成本对象
+     - 检查是否使用 const Widget
+     - 检查列表是否使用 ListView.builder
+   
+   - **Rebuild 优化**：
+     - 使用 `RepaintBoundary` 隔离重绘
+     - 使用 `Consumer` 或 `Selector` 精确监听
+     - 避免在 build 中创建对象
+
+5. **优化建议和重写示例**
+   - **提供具体优化建议**：
+     - 指出性能瓶颈
+     - 提供优化方案
+     - 给出重写示例代码
+   
+   - **代码审查模板**：
+     ```dart
+     // ❌ 问题代码
+     // 问题描述：...
+     // 影响：性能/可维护性/...
+     
+     // ✅ 优化后代码
+     // 优化说明：...
+     ```
+
+### 15. Riverpod 状态管理迁移规范
+
+1. **Riverpod 简介和优势**
+   - **Riverpod** 是 Flutter 官方推荐的下一代状态管理方案
+   - **优势**：
+     - 编译时安全（编译期检查，避免运行时错误）
+     - 更好的性能（自动优化重建）
+     - 更简单的依赖注入（无需 Widget 树）
+     - 更好的测试支持（易于 mock 和测试）
+     - 自动处理 dispose（无需手动清理）
+     - 支持异步状态（AsyncValue）
+     - 支持状态组合和派生状态
+   
+   - **依赖添加**：
+     ```yaml
+     dependencies:
+       flutter_riverpod: ^2.4.9
+       riverpod_annotation: ^2.3.3
+     
+     dev_dependencies:
+       riverpod_generator: ^2.3.9
+       build_runner: ^2.4.7
+     ```
+
+2. **Provider 到 Riverpod 对应关系**
+   
+   | Provider | Riverpod | 说明 |
+   |----------|----------|------|
+   | `ChangeNotifierProvider` | `StateNotifierProvider` / `NotifierProvider` | 可变状态管理 |
+   | `Provider` | `Provider` | 不可变值提供 |
+   | `FutureProvider` | `FutureProvider` | 异步值提供 |
+   | `StreamProvider` | `StreamProvider` | 流数据提供 |
+   | `MultiProvider` | `ProviderScope` | 根 Provider 容器 |
+   | `context.read<T>()` | `ref.read(provider)` | 读取 Provider（不监听） |
+   | `context.watch<T>()` | `ref.watch(provider)` | 监听 Provider 变化 |
+   | `context.select<T, R>()` | `ref.watch(provider.select())` | 选择性监听 |
+   | `ChangeNotifier` + `notifyListeners()` | `StateNotifier` / `Notifier` | 状态通知 |
+
+3. **迁移步骤（逐步迁移）**
+   
+   **步骤 1：添加依赖和代码生成配置**
+   ```yaml
+   # pubspec.yaml
+   dependencies:
+     flutter_riverpod: ^2.4.9
+     riverpod_annotation: ^2.3.3
+   
+   dev_dependencies:
+     riverpod_generator: ^2.3.9
+   ```
+   
+   **步骤 2：更新 main.dart**
+   ```dart
+   // ❌ Provider 方式
+   runApp(
+     MultiProvider(
+       providers: [
+         ChangeNotifierProvider.value(value: authProvider),
+         ChangeNotifierProvider.value(value: meetingProvider),
+       ],
+       child: const MyApp(),
+     ),
+   );
+   
+   // ✅ Riverpod 方式
+   runApp(
+     const ProviderScope(
+       child: MyApp(),
+     ),
+   );
+   ```
+   
+   **步骤 3：迁移 Provider 类**
+   ```dart
+   // ❌ Provider 方式
+   class AuthProvider with ChangeNotifier {
+     User? _currentUser;
+     bool _isLoading = false;
+     
+     User? get currentUser => _currentUser;
+     bool get isLoading => _isLoading;
+     
+     Future<void> login(String username, String password) async {
+       _isLoading = true;
+       notifyListeners();
+       // ...
+       _isLoading = false;
+       notifyListeners();
+     }
+   }
+   
+   // ✅ Riverpod 方式（使用 StateNotifier）
+   @riverpod
+   class AuthNotifier extends _$AuthNotifier {
+     @override
+     AuthState build() => const AuthState();
+     
+     Future<void> login(String username, String password) async {
+       state = state.copyWith(isLoading: true);
+       try {
+         // ...
+         state = state.copyWith(
+           currentUser: user,
+           isLoading: false,
+         );
+       } catch (e) {
+         state = state.copyWith(
+           isLoading: false,
+           error: e.toString(),
+         );
+       }
+     }
+   }
+   
+   // 状态类（使用 freezed）
+   @freezed
+   class AuthState with _$AuthState {
+     const factory AuthState({
+       User? currentUser,
+       @Default(false) bool isLoading,
+       String? error,
+     }) = _AuthState;
+   }
+   ```
+   
+   **步骤 4：更新 Widget 使用方式**
+   ```dart
+   // ❌ Provider 方式
+   class LoginScreen extends StatelessWidget {
+     @override
+     Widget build(BuildContext context) {
+       final authProvider = context.watch<AuthProvider>();
+       return Text(authProvider.isLoading ? '加载中...' : '登录');
+     }
+   }
+   
+   // ✅ Riverpod 方式
+   class LoginScreen extends ConsumerWidget {
+     const LoginScreen({super.key});
+     
+     @override
+     Widget build(BuildContext context, WidgetRef ref) {
+       final authState = ref.watch(authNotifierProvider);
+       return Text(authState.isLoading ? '加载中...' : '登录');
+     }
+   }
+   
+   // 或使用 Consumer 在 StatelessWidget 中
+   class LoginScreen extends StatelessWidget {
+     @override
+     Widget build(BuildContext context) {
+       return Consumer(
+         builder: (context, ref, child) {
+           final authState = ref.watch(authNotifierProvider);
+           return Text(authState.isLoading ? '加载中...' : '登录');
+         },
+       );
+     }
+   }
+   ```
+
+4. **Riverpod 最佳实践**
+   
+   **a. 使用代码生成（推荐）**
+   ```dart
+   // 使用 @riverpod 注解，自动生成 Provider
+   @riverpod
+   class MeetingNotifier extends _$MeetingNotifier {
+     @override
+     MeetingState build() => const MeetingState();
+     
+     Future<void> createMeeting(String title) async {
+       // ...
+     }
+   }
+   
+   // 运行代码生成
+   // flutter pub run build_runner build --delete-conflicting-outputs
+   ```
+   
+   **b. 使用 freezed 创建不可变状态**
+   ```dart
+   @freezed
+   class MeetingState with _$MeetingState {
+     const factory MeetingState({
+       Meeting? currentMeeting,
+       @Default(false) bool isLoading,
+       String? error,
+       @Default([]) List<Participant> participants,
+     }) = _MeetingState;
+   }
+   ```
+   
+   **c. 使用 AsyncValue 处理异步状态**
+   ```dart
+   @riverpod
+   Future<User> userProfile(UserProfileRef ref, int userId) async {
+     final apiService = ref.read(apiServiceProvider);
+     return await apiService.getUserProfile(userId);
+   }
+   
+   // 在 Widget 中使用
+   class UserProfileWidget extends ConsumerWidget {
+     @override
+     Widget build(BuildContext context, WidgetRef ref) {
+       final userAsync = ref.watch(userProfileProvider(123));
+       
+       return userAsync.when(
+         data: (user) => Text(user.username),
+         loading: () => const CircularProgressIndicator(),
+         error: (error, stack) => Text('错误: $error'),
+       );
+     }
+   }
+   ```
+   
+   **d. Provider 组合和派生状态**
+   ```dart
+   // 派生状态
+   @riverpod
+   bool isMeetingActive(IsMeetingActiveRef ref) {
+     final meeting = ref.watch(meetingNotifierProvider).currentMeeting;
+     return meeting?.isActive ?? false;
+   }
+   
+   // 组合多个 Provider
+   @riverpod
+   MeetingViewModel meetingViewModel(MeetingViewModelRef ref) {
+     final meeting = ref.watch(meetingNotifierProvider);
+     final participants = ref.watch(participantsProvider);
+     final isActive = ref.watch(isMeetingActiveProvider);
+     
+     return MeetingViewModel(
+       meeting: meeting.currentMeeting,
+       participants: participants,
+       isActive: isActive,
+     );
+   }
+   ```
+   
+   **e. 依赖注入和测试**
+   ```dart
+   // 定义 Provider（可被覆盖用于测试）
+   @riverpod
+   ApiService apiService(ApiServiceRef ref) {
+     final authService = ref.watch(authServiceProvider);
+     return ApiService(authService);
+   }
+   
+   // 在测试中覆盖
+   void main() {
+     testWidgets('测试', (tester) async {
+       await tester.pumpWidget(
+         ProviderScope(
+           overrides: [
+             apiServiceProvider.overrideWith((ref) => MockApiService()),
+           ],
+           child: MyApp(),
+         ),
+       );
+     });
+   }
+   ```
+
+5. **迁移检查清单**
+   
+   - [ ] 添加 `flutter_riverpod` 和 `riverpod_annotation` 依赖
+   - [ ] 添加 `riverpod_generator` 到 dev_dependencies
+   - [ ] 更新 `main.dart`，使用 `ProviderScope` 替代 `MultiProvider`
+   - [ ] 将 `ChangeNotifier` 类迁移为 `StateNotifier` 或 `Notifier`
+   - [ ] 使用 `freezed` 创建不可变状态类
+   - [ ] 更新所有 Widget，使用 `ConsumerWidget` 或 `Consumer`
+   - [ ] 将 `context.read<T>()` 替换为 `ref.read(provider)`
+   - [ ] 将 `context.watch<T>()` 替换为 `ref.watch(provider)`
+   - [ ] 运行代码生成：`flutter pub run build_runner build`
+   - [ ] 更新测试代码，使用 `ProviderScope` 和 `overrides`
+   - [ ] 移除旧的 `provider` 包依赖（迁移完成后）
+
+6. **常见迁移模式**
+   
+   **模式 1：简单状态管理**
+   ```dart
+   // Provider 方式
+   class CounterProvider extends ChangeNotifier {
+     int _count = 0;
+     int get count => _count;
+     void increment() {
+       _count++;
+       notifyListeners();
+     }
+   }
+   
+   // Riverpod 方式
+   @riverpod
+   class Counter extends _$Counter {
+     @override
+     int build() => 0;
+     
+     void increment() => state++;
+   }
+   ```
+   
+   **模式 2：异步数据获取**
+   ```dart
+   // Provider 方式
+   class DataProvider extends ChangeNotifier {
+     List<Item>? _items;
+     bool _isLoading = false;
+     
+     Future<void> loadData() async {
+       _isLoading = true;
+       notifyListeners();
+       _items = await apiService.getItems();
+       _isLoading = false;
+       notifyListeners();
+     }
+   }
+   
+   // Riverpod 方式（推荐使用 FutureProvider）
+   @riverpod
+   Future<List<Item>> items(ItemsRef ref) async {
+     final apiService = ref.watch(apiServiceProvider);
+     return await apiService.getItems();
+   }
+   ```
+   
+   **模式 3：带参数的 Provider**
+   ```dart
+   // Provider 方式（需要创建多个实例）
+   class UserProvider extends ChangeNotifier {
+     final int userId;
+     UserProvider(this.userId);
+     // ...
+   }
+   
+   // Riverpod 方式（自动支持参数）
+   @riverpod
+   Future<User> user(UserRef ref, int userId) async {
+     final apiService = ref.watch(apiServiceProvider);
+     return await apiService.getUser(userId);
+   }
+   
+   // 使用
+   ref.watch(userProvider(123));
+   ```
+
+7. **性能优化建议**
+   - **使用 `select` 精确监听**：
+     ```dart
+     // ❌ 监听整个状态
+     final state = ref.watch(meetingNotifierProvider);
+     final isLoading = state.isLoading;
+     
+     // ✅ 只监听需要的部分
+     final isLoading = ref.watch(
+       meetingNotifierProvider.select((state) => state.isLoading),
+     );
+     ```
+   
+   - **使用 `ref.listen` 处理副作用**：
+     ```dart
+     ref.listen<String?>(authNotifierProvider.select((s) => s.error), (prev, next) {
+       if (next != null) {
+         ScaffoldMessenger.of(context).showSnackBar(
+           SnackBar(content: Text(next)),
+         );
+       }
+     });
+     ```
+   
+   - **使用 `autoDispose` 自动清理**：
+     ```dart
+     @riverpod
+     Future<List<Item>> items(ItemsRef ref) async {
+       // 当没有 Widget 监听时自动 dispose
+       return await apiService.getItems();
+     }
+     ```
+
+8. **迁移注意事项**
+   - **逐步迁移**：可以同时使用 Provider 和 Riverpod，逐步迁移
+   - **保持向后兼容**：迁移过程中保持功能不变
+   - **充分测试**：每个模块迁移后都要进行测试
+   - **文档更新**：更新相关文档和注释
+   - **团队培训**：确保团队成员了解 Riverpod 的使用方式
+
+9. **迁移优先级**
+   - **阶段 1（高优先级）**：迁移 AuthProvider（1-2 周）
+     - 影响范围小，便于测试
+     - 作为迁移试点，积累经验
+   - **阶段 2（中优先级）**：迁移 MeetingProvider（2-3 周）
+     - 核心功能，需要充分测试
+     - 涉及 WebRTC、信令等复杂逻辑
+   - **阶段 3（低优先级）**：迁移其他 Provider（1-2 周）
+     - 其他小型 Provider
+     - 清理旧的 Provider 依赖
+
+### 16. 测试规范
+
+1. **单元测试**
+   - **核心业务逻辑必须有单元测试**
+   - 使用 `test` 包编写测试
+   - 使用 `mockito` 进行 Mock
+   - 测试覆盖率要求：核心业务逻辑 ≥ 80%
+   - 示例：
+     ```dart
+     // test/services/api_service_test.dart
+     import 'package:test/test.dart';
+     import 'package:mockito/mockito.dart';
+     
+     class MockApiClient extends Mock implements ApiClient {}
+     
+     void main() {
+       group('ApiService', () {
+         late ApiService apiService;
+         late MockApiClient mockApiClient;
+         
+         setUp(() {
+           mockApiClient = MockApiClient();
+           apiService = ApiService(mockApiClient);
+         });
+         
+         test('创建会议成功', () async {
+           // Arrange
+           final request = CreateMeetingRequest(title: '测试会议');
+           final expectedMeeting = Meeting(id: 1, title: '测试会议');
+           
+           when(mockApiClient.createMeeting(request))
+               .thenAnswer((_) async => ApiResponse(code: 200, data: expectedMeeting));
+           
+           // Act
+           final result = await apiService.createMeeting(request);
+           
+           // Assert
+           expect(result, equals(expectedMeeting));
+           verify(mockApiClient.createMeeting(request)).called(1);
+         });
+       });
+     }
+     ```
+
+2. **Widget 测试**
+   - **关键 UI 组件必须有 Widget 测试**
+   - 使用 `flutter_test` 包
+   - 测试覆盖率要求：关键 UI 组件 ≥ 60%
+   - 示例：
+     ```dart
+     // test/widgets/avatar_widget_test.dart
+     import 'package:flutter_test/flutter_test.dart';
+     import 'package:meeting_app/widgets/avatar_widget.dart';
+     
+     void main() {
+       testWidgets('显示用户头像', (WidgetTester tester) async {
+         // Arrange
+         const widget = AvatarWidget(
+           nickname: '测试用户',
+           radius: 20,
+         );
+         
+         // Act
+         await tester.pumpWidget(
+           MaterialApp(home: Scaffold(body: widget)),
+         );
+         
+         // Assert
+         expect(find.text('测'), findsOneWidget);
+       });
+     }
+     ```
+
+3. **集成测试**
+   - **主要用户流程必须有集成测试**
+   - 使用 `integration_test` 包
+   - 测试关键路径：登录、创建会议、加入会议、发送消息等
+   - 示例：
+     ```dart
+     // integration_test/app_test.dart
+     import 'package:flutter_test/flutter_test.dart';
+     import 'package:integration_test/integration_test.dart';
+     
+     void main() {
+       IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+       
+       testWidgets('完整登录流程', (WidgetTester tester) async {
+         // 测试登录流程
+         await tester.pumpAndSettle();
+         // ...
+       });
+     }
+     ```
+
+4. **测试最佳实践**
+   - **测试命名**：使用 `group` 组织相关测试，测试名称清晰表达测试意图
+   - **测试结构**：遵循 AAA 模式（Arrange、Act、Assert）
+   - **Mock 使用**：使用 `mockito` 或 `mocktail` 进行 Mock
+   - **测试数据**：使用测试数据工厂（Test Data Factory）创建测试数据
+   - **异步测试**：正确处理异步操作，使用 `await` 和 `pumpAndSettle()`
+   - **测试隔离**：每个测试应该独立，不依赖其他测试的状态
+
+5. **测试运行**
+   - 运行单元测试：`flutter test`
+   - 运行 Widget 测试：`flutter test test/widgets/`
+   - 运行集成测试：`flutter test integration_test/`
+   - 生成覆盖率报告：`flutter test --coverage`
+
+### 17. 国际化（i18n）规范
+
+1. **使用 flutter_localizations**
+   - 添加依赖：
+     ```yaml
+     dependencies:
+       flutter_localizations:
+         sdk: flutter
+       intl: ^0.18.1
+     ```
+   - 在 `MaterialApp` 中配置：
+     ```dart
+     MaterialApp(
+       localizationsDelegates: const [
+         GlobalMaterialLocalizations.delegate,
+         GlobalWidgetsLocalizations.delegate,
+         GlobalCupertinoLocalizations.delegate,
+       ],
+       supportedLocales: const [
+         Locale('zh', 'CN'),
+         Locale('en', 'US'),
+       ],
+     )
+     ```
+
+2. **字符串外部化**
+   - **所有用户可见的字符串必须外部化**
+   - 使用 `intl` 包进行国际化
+   - 字符串定义在 `lib/l10n/` 目录下
+   - 示例：
+     ```dart
+     // lib/l10n/app_zh.arb
+     {
+       "@@locale": "zh",
+       "appTitle": "会议应用",
+       "@appTitle": {
+         "description": "应用标题"
+       },
+       "login": "登录",
+       "createMeeting": "创建会议"
+     }
+     
+     // lib/l10n/app_en.arb
+     {
+       "@@locale": "en",
+       "appTitle": "Meeting App",
+       "login": "Login",
+       "createMeeting": "Create Meeting"
+     }
+     ```
+
+3. **使用本地化字符串**
+   - 在代码中使用 `AppLocalizations.of(context)` 获取本地化字符串
+   - 示例：
+     ```dart
+     Text(AppLocalizations.of(context)!.appTitle)
+     ```
+
+4. **日期和时间格式化**
+   - 使用 `intl` 包的 `DateFormat` 进行日期格式化
+   - 根据语言环境自动格式化
+   - 示例：
+     ```dart
+     final dateFormat = DateFormat.yMd(Localizations.localeOf(context).toString());
+     final formattedDate = dateFormat.format(DateTime.now());
+     ```
+
+### 18. 路由管理规范
+
+1. **路由定义**
+   - 使用命名路由或 `go_router` 进行路由管理
+   - 路由定义统一在 `core/router/` 目录下
+   - 示例（使用命名路由）：
+     ```dart
+     // core/router/app_router.dart
+     class AppRouter {
+       static const String login = '/login';
+       static const String home = '/home';
+       static const String createMeeting = '/create-meeting';
+       static const String meeting = '/meeting/:meetingId';
+       
+       static Map<String, WidgetBuilder> get routes => {
+         login: (context) => const LoginScreen(),
+         home: (context) => const HomeScreen(),
+         createMeeting: (context) => const CreateMeetingScreen(),
+       };
+     }
+     ```
+
+2. **路由导航**
+   - 使用 `Navigator.pushNamed` 或 `Navigator.push` 进行导航
+   - 使用扩展方法简化导航（见第6节扩展方法）
+   - 示例：
+     ```dart
+     // 使用扩展方法
+     context.pushNamed(AppRouter.createMeeting);
+     
+     // 带参数导航
+     context.pushNamed(
+       AppRouter.meeting,
+       arguments: {'meetingId': meetingId},
+     );
+     ```
+
+3. **路由参数传递**
+   - 使用 `ModalRoute.of(context)!.settings.arguments` 获取参数
+   - 或使用类型安全的路由参数类
+   - 示例：
+     ```dart
+     final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
+     final meetingId = args['meetingId'] as int;
+     ```
+
+4. **深度链接处理**
+   - 使用 `flutter_deep_linking` 或类似包处理深度链接
+   - 统一在路由配置中处理
+
+### 19. 日志和监控规范
+
+1. **日志策略**
+   - **开发环境**：使用 `debugPrint` 输出详细日志
+   - **生产环境**：只记录错误和关键操作日志
+   - 使用结构化日志格式，便于分析和追踪
+   - 示例：
+     ```dart
+     // 使用日志工具类
+     class AppLogger {
+       static void debug(String message, {Map<String, dynamic>? data}) {
+         if (kDebugMode) {
+           debugPrint('[DEBUG] $message ${data != null ? jsonEncode(data) : ''}');
+         }
+       }
+       
+       static void error(String message, {Object? error, StackTrace? stackTrace}) {
+         debugPrint('[ERROR] $message');
+         if (error != null) {
+           debugPrint('Error: $error');
+         }
+         if (stackTrace != null) {
+           debugPrint('Stack: $stackTrace');
+         }
+         // 生产环境可以上报到错误追踪服务
+       }
+     }
+     ```
+
+2. **错误上报**
+   - 使用 `firebase_crashlytics` 或类似服务进行错误上报
+   - 只上报生产环境的错误
+   - 包含必要的上下文信息（用户ID、操作、设备信息等）
+
+3. **性能监控**
+   - 使用 `flutter_performance` 或类似工具监控性能
+   - 监控关键指标：页面加载时间、API 响应时间、内存使用等
+   - 定期分析性能数据，优化瓶颈
+

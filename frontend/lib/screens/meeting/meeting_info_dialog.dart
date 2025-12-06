@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/meeting.dart';
-import '../../providers/meeting_provider.dart';
+import '../../providers/meeting/meeting_notifier.dart';
 import '../../utils/context_extensions.dart';
 import '../../utils/error_handler_extensions.dart';
 
 /// 会议信息对话框组件
-class MeetingInfoDialog extends StatelessWidget {
+class MeetingInfoDialog extends ConsumerWidget {
   final Meeting meeting;
-  final MeetingProvider meetingProvider;
+  final MeetingNotifier meetingNotifier;
 
   const MeetingInfoDialog({
     super.key,
     required this.meeting,
-    required this.meetingProvider,
+    required this.meetingNotifier,
   });
 
   String _formatDateTime(DateTime dateTime) {
@@ -95,8 +96,9 @@ class MeetingInfoDialog extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final invitation = meetingProvider.currentInvitation;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final meetingState = ref.watch(meetingNotifierProvider);
+    final invitation = meetingState.currentInvitation;
 
     return AlertDialog(
       title: const Row(
@@ -141,14 +143,14 @@ class MeetingInfoDialog extends StatelessWidget {
               const SizedBox(height: 8),
               ElevatedButton.icon(
                 onPressed: () async {
-                  await meetingProvider.createInvitation();
+                  await meetingNotifier.createInvitation();
                   if (context.mounted) {
                     Navigator.of(context).pop();
                     showDialog(
                       context: context,
                       builder: (ctx) => MeetingInfoDialog(
                         meeting: meeting,
-                        meetingProvider: meetingProvider,
+                        meetingNotifier: meetingNotifier,
                       ),
                     );
                   }

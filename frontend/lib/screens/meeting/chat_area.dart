@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/message.dart';
-import '../../providers/auth_provider.dart';
-import '../../utils/provider_extensions.dart';
+import '../../providers/auth/auth_notifier.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/emoji_picker_widget.dart';
 
 /// 聊天区域组件
-class ChatArea extends StatefulWidget {
+class ChatArea extends ConsumerStatefulWidget {
   final List<ChatMessage> messages;
   final ScrollController scrollController;
   final bool hasMoreMessages;
@@ -31,10 +31,10 @@ class ChatArea extends StatefulWidget {
   });
 
   @override
-  State<ChatArea> createState() => _ChatAreaState();
+  ConsumerState<ChatArea> createState() => _ChatAreaState();
 }
 
-class _ChatAreaState extends State<ChatArea> {
+class _ChatAreaState extends ConsumerState<ChatArea> {
   final TextEditingController _messageController = TextEditingController();
   bool _showEmojiPicker = false;
 
@@ -164,8 +164,8 @@ class _ChatAreaState extends State<ChatArea> {
                   );
                 }
 
-                final authProvider = context.read<AuthProvider>();
-                final currentUserId = authProvider.currentUser?.id ?? 0;
+                final authState = ref.read(authNotifierProvider);
+                final currentUserId = authState.currentUser?.id ?? 0;
                 final isMyMessage = message.senderUserId == currentUserId;
 
                 if (isMyMessage) {
@@ -220,10 +220,10 @@ class _ChatAreaState extends State<ChatArea> {
                         ),
                         const SizedBox(width: 8),
                         AvatarWidget(
-                          avatarUrl: authProvider.currentUser?.avatarUrl,
-                          nickname: authProvider.currentUser?.nickname,
-                          username: authProvider.currentUser?.username,
-                          userId: authProvider.currentUser?.id,
+                          avatarUrl: authState.currentUser?.avatarUrl,
+                          nickname: authState.currentUser?.nickname,
+                          username: authState.currentUser?.username,
+                          userId: authState.currentUser?.id,
                           radius: 16,
                         ),
                       ],

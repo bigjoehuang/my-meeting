@@ -1,20 +1,19 @@
 import 'package:flutter/material.dart';
-import '../providers/auth_provider.dart';
-import '../utils/provider_extensions.dart';
-import '../utils/context_extensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/auth/auth_notifier.dart';
 import '../utils/error_handler_extensions.dart';
 import 'register_screen.dart';
 import 'home_screen.dart';
 
 /// 登录界面
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -32,31 +31,34 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    final authProvider = context.read<AuthProvider>();
-    final success = await authProvider.login(
+    final authNotifier = ref.read(authNotifierProvider.notifier);
+    final success = await authNotifier.login(
       _usernameController.text.trim(),
       _passwordController.text,
     );
 
-    if (!context.canUse) return;
+    if (!mounted) return;
 
     if (success) {
-      context.safeCall(() {
+      if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const HomeScreen()),
         );
-      });
+      }
     } else {
-      context.showError(
-        authProvider.error,
-        defaultMessage: '登录失败',
-      );
+      final authState = ref.read(authNotifierProvider);
+      if (mounted) {
+        context.showError(
+          authState.error,
+          defaultMessage: '登录失败',
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final authProvider = context.watch<AuthProvider>();
+    final authState = ref.watch(authNotifierProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -137,11 +139,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 24),
 
                   ElevatedButton(
-                    onPressed: authProvider.isLoading ? null : _handleLogin,
+                    onPressed: authState.isLoading ? null : _handleLogin,
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
-                    child: authProvider.isLoading
+                    child: authState.isLoading
                         ? const SizedBox(
                             height: 20,
                             width: 20,

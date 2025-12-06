@@ -1,12 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'services/auth_service.dart';
-import 'services/api_service.dart';
-import 'services/signaling_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'services/settings_service.dart';
-import 'services/webrtc_service.dart';
-import 'providers/auth_provider.dart';
-import 'providers/meeting_provider.dart';
+import 'providers/auth/auth_notifier.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'config/api_config.dart';
@@ -31,38 +26,25 @@ void main() async {
   final serverBaseUrl = await settingsService.getServerBaseUrl();
   ApiConfig.setBaseUrl(serverBaseUrl);
 
-  // 初始化服务
-  final authService = AuthService();
-  await authService.init();
-
-  final apiService = ApiService(authService);
-  final signalingService = SignalingService(authService);
-  final webrtcService = WebRTCService(signalingService);
-
-  // 创建 Provider
-  final authProvider = AuthProvider(authService, apiService);
-  final meetingProvider = MeetingProvider(apiService, signalingService, webrtcService);
-
   runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider.value(value: authProvider),
-        ChangeNotifierProvider.value(value: meetingProvider),
-        Provider.value(value: apiService),
-        Provider.value(value: signalingService),
-        Provider.value(value: settingsService),
-      ],
-      child: const MyApp(),
+    const ProviderScope(
+      child: MyApp(),
     ),
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final authProvider = Provider.of<AuthProvider>(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 初始化认证状态（只在首次构建时）
+    final authState = ref.watch(authNotifierProvider);
+    
+    // 异步初始化 AuthService（不阻塞 UI）
+    ref.read(authNotifierProvider.notifier).initialize().catchError((e) {
+      // 初始化失败时的错误处理
+    });
 
     return MaterialApp(
       title: '会议应用',
@@ -71,7 +53,7 @@ class MyApp extends StatelessWidget {
         visualDensity: VisualDensity.adaptivePlatformDensity,
         useMaterial3: true,
       ),
-      home: authProvider.isLoggedIn ? const HomeScreen() : const LoginScreen(),
+      home: authState.isLoggedIn ? const HomeScreen() : const LoginScreen(),
       routes: {
         '/login': (context) => const LoginScreen(),
         '/home': (context) => const HomeScreen(),

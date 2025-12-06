@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
-import '../providers/meeting_provider.dart';
-import '../providers/auth_provider.dart';
-import '../utils/provider_extensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/meeting/meeting_notifier.dart';
+import '../providers/auth/auth_notifier.dart';
 import '../utils/context_extensions.dart';
 import '../utils/error_handler_extensions.dart';
 import '../widgets/confirm_dialog.dart';
 import 'meeting_screen.dart';
 
 /// 加入会议界面
-class JoinMeetingScreen extends StatefulWidget {
+class JoinMeetingScreen extends ConsumerStatefulWidget {
   const JoinMeetingScreen({super.key});
 
   @override
-  State<JoinMeetingScreen> createState() => _JoinMeetingScreenState();
+  ConsumerState<JoinMeetingScreen> createState() => _JoinMeetingScreenState();
 }
 
-class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
+class _JoinMeetingScreenState extends ConsumerState<JoinMeetingScreen> {
   final _formKey = GlobalKey<FormState>();
   final _inviteCodeController = TextEditingController();
 
@@ -31,21 +31,19 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
     }
 
     // 检查用户是否已登录
-    final authProvider = context.read<AuthProvider>();
-    if (!authProvider.isLoggedIn) {
-      if (context.canUse) {
+    final authState = ref.read(authNotifierProvider);
+    if (!authState.isLoggedIn) {
+      if (mounted) {
         context.showError('请先登录');
-        context.safeCall(() {
-          Navigator.of(context).pushReplacementNamed('/login');
-        });
+        Navigator.of(context).pushReplacementNamed('/login');
       }
       return;
     }
 
-    final meetingProvider = context.read<MeetingProvider>();
+    final meetingNotifier = ref.read(meetingNotifierProvider.notifier);
 
     // 检查用户是否已在其他会议中
-    final existingMeeting = await meetingProvider.apiService.getUserActiveMeeting();
+    final existingMeeting = await meetingNotifier.apiService.getUserActiveMeeting();
     if (existingMeeting != null && context.canUse) {
       // 显示确认对话框
       final confirmed = await ConfirmDialog.showLeaveCurrentMeeting(
@@ -60,40 +58,43 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
 
       // 用户确认离开，先离开之前的会议
       try {
-        await meetingProvider.apiService.leaveMeeting(existingMeeting.id);
+        await meetingNotifier.apiService.leaveMeeting(existingMeeting.id);
       } catch (e) {
-        if (context.canUse) {
+        if (mounted) {
           context.showError(e, defaultMessage: '离开之前的会议失败');
         }
         return;
       }
     }
 
-    final success = await meetingProvider.joinMeeting(
+    final success = await meetingNotifier.joinMeeting(
       _inviteCodeController.text.trim(),
     );
 
-    if (!context.canUse) return;
+    if (!mounted) return;
 
-    if (success && meetingProvider.currentMeeting != null) {
-      context.safeCall(() {
+    final meetingState = ref.read(meetingNotifierProvider);
+    if (success && meetingState.currentMeeting != null) {
+      if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
-            builder: (_) => MeetingScreen(meeting: meetingProvider.currentMeeting!),
+            builder: (_) => MeetingScreen(meeting: meetingState.currentMeeting!),
           ),
         );
-      });
+      }
     } else {
-      context.showError(
-        meetingProvider.error,
-        defaultMessage: '加入会议失败',
-      );
+      if (mounted) {
+        context.showError(
+          meetingState.error,
+          defaultMessage: '加入会议失败',
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final meetingProvider = context.watch<MeetingProvider>();
+    final meetingState = ref.watch(meetingNotifierProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -147,11 +148,11 @@ class _JoinMeetingScreenState extends State<JoinMeetingScreen> {
                   const SizedBox(height: 32),
 
                   ElevatedButton(
-                    onPressed: meetingProvider.isLoading ? null : _handleJoinMeeting,
+                    onPressed: meetingState.isLoading ? null : _handleJoinMeeting,
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
-                    child: meetingProvider.isLoading
+                    child: meetingState.isLoading
                         ? const SizedBox(
                             height: 20,
                             width: 20,

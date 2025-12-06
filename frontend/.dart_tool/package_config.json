@@ -20,6 +20,12 @@
       "languageVersion": "3.3"
     },
     {
+      "name": "analyzer_plugin",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/analyzer_plugin-0.11.3",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
+    },
+    {
       "name": "args",
       "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/args-2.7.0",
       "packageUri": "lib/",
@@ -170,6 +176,18 @@
       "languageVersion": "3.1"
     },
     {
+      "name": "custom_lint_core",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/custom_lint_core-0.7.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
+    },
+    {
+      "name": "custom_lint_visitor",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/custom_lint_visitor-1.0.0+6.11.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
+    },
+    {
       "name": "dart_style",
       "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/dart_style-2.3.8",
       "packageUri": "lib/",
@@ -278,6 +296,12 @@
       "languageVersion": "3.7"
     },
     {
+      "name": "flutter_riverpod",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/flutter_riverpod-2.6.1",
+      "packageUri": "lib/",
+      "languageVersion": "2.17"
+    },
+    {
       "name": "flutter_test",
       "rootUri": "file:///opt/homebrew/Caskroom/flutter/3.29.0/flutter/packages/flutter_test",
       "packageUri": "lib/",
@@ -294,6 +318,18 @@
       "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/flutter_webrtc-0.9.48+hotfix.1",
       "packageUri": "lib/",
       "languageVersion": "2.12"
+    },
+    {
+      "name": "freezed",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/freezed-2.5.7",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
+    },
+    {
+      "name": "freezed_annotation",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/freezed_annotation-2.4.4",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
     },
     {
       "name": "frontend_server_client",
@@ -470,12 +506,6 @@
       "languageVersion": "3.2"
     },
     {
-      "name": "nested",
-      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/nested-1.0.0",
-      "packageUri": "lib/",
-      "languageVersion": "2.12"
-    },
-    {
       "name": "nm",
       "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/nm-0.5.0",
       "packageUri": "lib/",
@@ -566,12 +596,6 @@
       "languageVersion": "2.19"
     },
     {
-      "name": "provider",
-      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/provider-6.1.5+1",
-      "packageUri": "lib/",
-      "languageVersion": "2.12"
-    },
-    {
       "name": "pub_semver",
       "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/pub_semver-2.2.0",
       "packageUri": "lib/",
@@ -594,6 +618,30 @@
       "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/retrofit_generator-8.2.1",
       "packageUri": "lib/",
       "languageVersion": "2.19"
+    },
+    {
+      "name": "riverpod",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/riverpod-2.6.1",
+      "packageUri": "lib/",
+      "languageVersion": "2.17"
+    },
+    {
+      "name": "riverpod_analyzer_utils",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/riverpod_analyzer_utils-0.5.8",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
+    },
+    {
+      "name": "riverpod_annotation",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/riverpod_annotation-2.6.1",
+      "packageUri": "lib/",
+      "languageVersion": "2.17"
+    },
+    {
+      "name": "riverpod_generator",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/riverpod_generator-2.6.3",
+      "packageUri": "lib/",
+      "languageVersion": "2.17"
     },
     {
       "name": "rxdart",
@@ -726,6 +774,12 @@
       "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/stack_trace-1.12.1",
       "packageUri": "lib/",
       "languageVersion": "3.4"
+    },
+    {
+      "name": "state_notifier",
+      "rootUri": "file:///Users/hjoe/.pub-cache/hosted/pub.dev/state_notifier-1.0.0",
+      "packageUri": "lib/",
+      "languageVersion": "2.12"
     },
     {
       "name": "stream_channel",
@@ -878,7 +932,7 @@
       "languageVersion": "2.19"
     }
   ],
-  "generated": "2025-12-06T10:20:07.928158Z",
+  "generated": "2025-12-06T11:43:46.316661Z",
   "generator": "pub",
   "generatorVersion": "3.7.0",
   "flutterRoot": "file:///opt/homebrew/Caskroom/flutter/3.29.0/flutter",

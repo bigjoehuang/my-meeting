@@ -1,17 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/message.dart';
-import '../../providers/meeting_provider.dart';
-import '../../providers/auth_provider.dart';
-import '../../utils/provider_extensions.dart';
+import '../../providers/meeting/meeting_notifier.dart';
+import '../../providers/auth/auth_notifier.dart';
 import '../../utils/context_extensions.dart';
-import '../../utils/error_handler_extensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 消息控制器
 /// 负责管理消息的加载、发送、重试和状态管理
 class MessageController {
   final int meetingId;
-  final BuildContext context;
+  final WidgetRef ref;
   final VoidCallback? onMessagesChanged;
   final ValueChanged<bool>? onNetworkStatusChanged;
 
@@ -26,7 +25,7 @@ class MessageController {
 
   MessageController({
     required this.meetingId,
-    required this.context,
+    required this.ref,
     this.onMessagesChanged,
     this.onNetworkStatusChanged,
   }) {
@@ -86,7 +85,7 @@ class MessageController {
     }
 
     // 加载历史消息（包括系统消息）
-    final meetingProvider = context.read<MeetingProvider>();
+    final meetingNotifier = ref.read(meetingNotifierProvider.notifier);
     _isLoadingMessages = true;
 
     try {
@@ -94,7 +93,7 @@ class MessageController {
       const limit = 30;
       final beforeId = loadMore ? _oldestMessageId : null;
 
-      final messages = await meetingProvider.apiService.getMessages(
+      final messages = await meetingNotifier.apiService.getMessages(
         meetingId,
         limit: limit,
         beforeId: beforeId,
@@ -163,18 +162,16 @@ class MessageController {
 
     // 检查网络连接
     if (!isNetworkConnected) {
-      if (context.canUse) {
-        context.showError('网络连接已断开，无法发送消息');
-      }
+      // 注意：MessageController 没有 context，错误提示由调用方处理
       return;
     }
 
-    final meetingProvider = context.read<MeetingProvider>();
-    final signalingService = meetingProvider.signalingService;
+    final meetingNotifier = ref.read(meetingNotifierProvider.notifier);
+    final signalingService = meetingNotifier.signalingService;
 
     // 获取当前用户ID
-    final authProvider = context.read<AuthProvider>();
-    final currentUserId = authProvider.currentUser?.id ?? 0;
+    final authState = ref.read(authNotifierProvider);
+    final currentUserId = authState.currentUser?.id ?? 0;
 
     // 创建临时消息ID
     final tempId = DateTime.now().millisecondsSinceEpoch;
@@ -200,7 +197,7 @@ class MessageController {
 
       // 通过API发送消息以保存到数据库
       try {
-        await meetingProvider.apiService.sendMessage(
+        await meetingNotifier.apiService.sendMessage(
           meetingId,
           SendMessageRequest(messageType: 'text', content: text),
         );
@@ -236,15 +233,7 @@ class MessageController {
         );
         onMessagesChanged?.call();
 
-        if (context.canUse) {
-          context.showErrorWithAction(
-            '消息发送失败',
-            actionLabel: '重试',
-            onAction: () {
-              retryMessage(tempId);
-            },
-          );
-        }
+        // 错误提示由调用方处理（MessageController 没有 context）
       }
     }
   }
@@ -261,14 +250,14 @@ class MessageController {
     onMessagesChanged?.call();
 
     // 重新发送
-    final meetingProvider = context.read<MeetingProvider>();
-    final signalingService = meetingProvider.signalingService;
+    final meetingNotifier = ref.read(meetingNotifierProvider.notifier);
+    final signalingService = meetingNotifier.signalingService;
 
     try {
       signalingService.sendChatMessage(message.content);
 
       try {
-        await meetingProvider.apiService.sendMessage(
+        await meetingNotifier.apiService.sendMessage(
           meetingId,
           SendMessageRequest(messageType: message.messageType, content: message.content),
         );
@@ -310,9 +299,9 @@ class MessageController {
   }
 
   /// 开始定期刷新消息
-  void startPeriodicRefresh(MeetingProvider meetingProvider, bool showChat) {
+  void startPeriodicRefresh(MeetingNotifier meetingNotifier, bool showChat) {
     _stopMessagesRefresh = false;
-    _loadMessagesPeriodically(meetingProvider, showChat);
+    _loadMessagesPeriodically(meetingNotifier, showChat);
   }
 
   /// 停止定期刷新消息
@@ -321,7 +310,7 @@ class MessageController {
   }
 
   /// 定期加载消息
-  void _loadMessagesPeriodically(MeetingProvider meetingProvider, bool showChat) {
+  void _loadMessagesPeriodically(MeetingNotifier meetingNotifier, bool showChat) {
     // 如果已停止刷新，不再继续
     if (_stopMessagesRefresh) {
       return;
@@ -330,14 +319,16 @@ class MessageController {
     // 每60秒加载一次消息，大幅减少频繁请求
     // 只在聊天区域显示时才刷新，减少不必要的请求
     Future.delayed(const Duration(seconds: 60), () {
-      if (meetingProvider.isInMeeting && showChat && !_stopMessagesRefresh) {
+      final meetingState = ref.read(meetingNotifierProvider);
+      if (meetingState.isInMeeting && showChat && !_stopMessagesRefresh) {
         loadMessages();
-        _loadMessagesPeriodically(meetingProvider, showChat);
-      } else if (meetingProvider.isInMeeting && !_stopMessagesRefresh) {
+        _loadMessagesPeriodically(meetingNotifier, showChat);
+      } else if (meetingState.isInMeeting && !_stopMessagesRefresh) {
         // 即使聊天区域未显示，也定期检查（间隔更长）
         Future.delayed(const Duration(seconds: 120), () {
-          if (meetingProvider.isInMeeting && !_stopMessagesRefresh) {
-            _loadMessagesPeriodically(meetingProvider, showChat);
+          final currentState = ref.read(meetingNotifierProvider);
+          if (currentState.isInMeeting && !_stopMessagesRefresh) {
+            _loadMessagesPeriodically(meetingNotifier, showChat);
           }
         });
       }

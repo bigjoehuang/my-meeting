@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../providers/meeting_provider.dart';
+import '../../providers/meeting/meeting_notifier.dart';
 import '../../utils/context_extensions.dart';
 import '../../utils/error_handler_extensions.dart';
 import 'meeting_screen_utils.dart';
@@ -10,7 +10,7 @@ import 'meeting_screen_utils.dart';
 class ConnectionManager {
   final BuildContext context;
   final VoidCallback? onConnectionChanged;
-  final Future<void> Function(MeetingProvider)? onRestoreAudioConnection;
+  final Future<void> Function(MeetingNotifier)? onRestoreAudioConnection;
 
   StreamSubscription<bool>? _connectionSubscription;
   bool _isConnected = true;
@@ -25,8 +25,8 @@ class ConnectionManager {
   bool get isConnected => _isConnected;
 
   /// 设置连接监听器
-  void setupConnectionListener(MeetingProvider meetingProvider) {
-    final signalingService = meetingProvider.signalingService;
+  void setupConnectionListener(MeetingNotifier meetingNotifier) {
+    final signalingService = meetingNotifier.signalingService;
 
     // 监听 WebSocket 连接状态变化，确保在线列表实时更新
     _connectionSubscription = signalingService.connectionStream.listen((isConnected) {
@@ -36,7 +36,7 @@ class ConnectionManager {
 
       if (!isConnected) {
         // 连接断开时，刷新参与者列表（移除已断开的用户）
-        meetingProvider.loadParticipants().catchError((e) {
+        meetingNotifier.loadParticipants().catchError((e) {
           debugPrint('连接断开后刷新参与者列表失败: $e');
         });
       } else if (wasConnected != isConnected) {
@@ -45,14 +45,14 @@ class ConnectionManager {
           if (!context.canUse) return;
 
           // 检查会议状态，如果已结束则自动退出
-          meetingProvider.checkMeetingStatus().then((isActive) {
+          meetingNotifier.checkMeetingStatus().then((isActive) {
             if (!isActive && context.canUse) {
               // 会议已结束，显示提示并退出
               context.showWarning('会议已结束，正在退出...');
               Future.delayed(const Duration(seconds: 1), () async {
                 if (!context.canUse) return;
 
-                await meetingProvider.leaveMeeting();
+                await meetingNotifier.leaveMeeting();
 
                 context.safeCall(() {
                   Navigator.of(context).popUntil((route) => route.isFirst);
@@ -60,17 +60,17 @@ class ConnectionManager {
               });
             } else {
               // 会议仍然活跃，刷新参与者列表和状态
-              meetingProvider.loadParticipants().catchError((e) {
+              meetingNotifier.loadParticipants().catchError((e) {
                 debugPrint('连接建立后刷新参与者列表失败: $e');
               });
 
               // 重连后恢复音频连接
               if (onRestoreAudioConnection != null) {
-                onRestoreAudioConnection!(meetingProvider).catchError((e) {
+                onRestoreAudioConnection!(meetingNotifier).catchError((e) {
                   debugPrint('恢复音频连接失败: $e');
                 });
               } else {
-                MeetingScreenUtils.restoreAudioConnection(meetingProvider).catchError((e) {
+                MeetingScreenUtils.restoreAudioConnection(meetingNotifier).catchError((e) {
                   debugPrint('恢复音频连接失败: $e');
                 });
               }
@@ -84,9 +84,9 @@ class ConnectionManager {
   }
 
   /// 检查会议状态
-  Future<bool> checkMeetingStatus(MeetingProvider meetingProvider) async {
+  Future<bool> checkMeetingStatus(MeetingNotifier meetingNotifier) async {
     try {
-      return await meetingProvider.checkMeetingStatus();
+      return await meetingNotifier.checkMeetingStatus();
     } catch (e) {
       debugPrint('检查会议状态失败: $e');
       return true; // 如果检查失败，假设会议仍然活跃（避免误退出）

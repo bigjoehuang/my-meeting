@@ -2,18 +2,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/message.dart';
 import '../../models/meeting.dart';
-import '../../providers/meeting_provider.dart';
-import '../../providers/auth_provider.dart';
+import '../../providers/meeting/meeting_notifier.dart';
+import '../../providers/auth/auth_notifier.dart';
 import '../../services/signaling/signaling_messages.dart';
-import '../../utils/provider_extensions.dart';
 import '../../utils/context_extensions.dart';
-import '../../utils/error_handler_extensions.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// WebSocket消息处理器
 /// 负责处理所有类型的WebSocket消息，并通过回调通知主界面
 class SignalingMessageHandler {
   final int meetingId;
-  final BuildContext context;
+  final WidgetRef ref;
   final Meeting meeting;
 
   // 回调接口
@@ -32,7 +31,7 @@ class SignalingMessageHandler {
 
   SignalingMessageHandler({
     required this.meetingId,
-    required this.context,
+    required this.ref,
     required this.meeting,
     this.onChatMessage,
     this.onUserJoin,
@@ -46,8 +45,8 @@ class SignalingMessageHandler {
   });
 
   /// 设置监听器
-  void setupListeners(MeetingProvider meetingProvider) {
-    final signalingService = meetingProvider.signalingService;
+  void setupListeners(MeetingNotifier meetingNotifier) {
+    final signalingService = meetingNotifier.signalingService;
 
     // 监听 WebSocket 连接状态变化
     _connectionSubscription = signalingService.connectionStream.listen((isConnected) {
@@ -56,34 +55,34 @@ class SignalingMessageHandler {
 
     // 监听聊天消息和系统消息 - 实时接收，无延迟
     _messageSubscription = signalingService.messageStream.listen((message) {
-      _handleMessage(message, meetingProvider);
+      _handleMessage(message, meetingNotifier);
     });
   }
 
   /// 处理消息
-  void _handleMessage(SignalingMessage message, MeetingProvider meetingProvider) {
+  void _handleMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
     switch (message.type) {
       case SignalingMessageType.chat:
         _handleChatMessage(message);
         break;
       case SignalingMessageType.join:
       case SignalingMessageType.leave:
-        _handleJoinLeaveMessage(message, meetingProvider);
+        _handleJoinLeaveMessage(message, meetingNotifier);
         break;
       case SignalingMessageType.mute:
-        _handleMuteMessage(message, meetingProvider);
+        _handleMuteMessage(message, meetingNotifier);
         break;
       case SignalingMessageType.signalStrength:
-        _handleSignalStrengthMessage(message, meetingProvider);
+        _handleSignalStrengthMessage(message, meetingNotifier);
         break;
       case SignalingMessageType.hostTransferred:
-        _handleHostTransferredMessage(message, meetingProvider);
+        _handleHostTransferredMessage(message, meetingNotifier);
         break;
       case SignalingMessageType.kick:
-        _handleKickMessage(message, meetingProvider);
+        _handleKickMessage(message, meetingNotifier);
         break;
       case SignalingMessageType.meetingEnded:
-        _handleMeetingEndedMessage(message, meetingProvider);
+        _handleMeetingEndedMessage(message, meetingNotifier);
         break;
       default:
         // 忽略其他类型的消息
@@ -151,7 +150,7 @@ class SignalingMessageHandler {
   }
 
   /// 处理加入/离开消息
-  void _handleJoinLeaveMessage(SignalingMessage message, MeetingProvider meetingProvider) {
+  void _handleJoinLeaveMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
     final userIdStr = message.data['user_id'] as String?;
     final username = message.data['username'] as String? ?? '';
     final nickname = message.data['nickname'] as String? ?? username;
@@ -161,7 +160,7 @@ class SignalingMessageHandler {
 
     if (message.type == SignalingMessageType.join) {
       // 实时添加参与者到列表（不等待API调用）
-      meetingProvider.addParticipantFromWebSocket(
+      meetingNotifier.addParticipantFromWebSocket(
         userId: userId,
         username: username,
         nickname: nickname,
@@ -181,7 +180,7 @@ class SignalingMessageHandler {
       onChatMessage?.call(systemMessage);
     } else {
       // 实时从列表中移除参与者（不等待API调用）
-      meetingProvider.removeParticipantFromWebSocket(userId);
+      meetingNotifier.removeParticipantFromWebSocket(userId);
 
       onUserLeave?.call(userId);
 
@@ -199,7 +198,7 @@ class SignalingMessageHandler {
   }
 
   /// 处理麦克风状态变化消息
-  void _handleMuteMessage(SignalingMessage message, MeetingProvider meetingProvider) {
+  void _handleMuteMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
     final userIdStr = message.data['user_id'] as String?;
     final isMuted = message.data['muted'] as bool? ?? false;
     final byHost = message.data['by_host'] as bool? ?? false;
@@ -209,32 +208,32 @@ class SignalingMessageHandler {
     final userId = int.tryParse(userIdStr);
     if (userId == null) return;
 
-    final authProvider = context.read<AuthProvider>();
-    final currentUserId = authProvider.currentUser?.id ?? 0;
+    final authState = ref.read(authNotifierProvider);
+    final currentUserId = authState.currentUser?.id ?? 0;
 
-    meetingProvider.updateParticipantMuteStatus(userId, isMuted, byHost: byHost);
+    meetingNotifier.updateParticipantMuteStatus(userId, isMuted, byHost: byHost);
     onMuteStatusChanged?.call(userId, isMuted, byHost);
 
     // 如果是自己被主持人禁言，自动关闭麦克风
     if (userId == currentUserId && byHost && isMuted) {
       // 被禁言时，强制关闭麦克风
-      if (!meetingProvider.isMuted) {
-        meetingProvider.forceMute().then((_) {
-          if (context.canUse) {
-            context.showWarning('您已被主持人禁言，麦克风已自动关闭');
+      if (!meetingNotifier.isMuted) {
+        meetingNotifier.forceMute().then((_) {
+          if (true) {
+            // 提示由调用方处理('您已被主持人禁言，麦克风已自动关闭');
           }
         });
       }
     } else if (userId == currentUserId && byHost && !isMuted) {
       // 主持人解除禁言
-      if (context.canUse) {
-        context.showSuccess('主持人已解除您的禁言，您可以自由控制麦克风');
+      if (true) {
+        // 提示由调用方处理('主持人已解除您的禁言，您可以自由控制麦克风');
       }
     }
   }
 
   /// 处理信号强度更新消息
-  void _handleSignalStrengthMessage(SignalingMessage message, MeetingProvider meetingProvider) {
+  void _handleSignalStrengthMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
     final userIdStr = message.data['user_id'] as String?;
     final signalStrength = message.data['signal_strength'] as int?;
 
@@ -243,31 +242,31 @@ class SignalingMessageHandler {
     final userId = int.tryParse(userIdStr);
     if (userId == null) return;
 
-    meetingProvider.updateParticipantSignalStrength(userId, signalStrength);
+    meetingNotifier.updateParticipantSignalStrength(userId, signalStrength);
     onSignalStrengthChanged?.call(userId, signalStrength);
   }
 
   /// 处理主持人转交消息
-  void _handleHostTransferredMessage(SignalingMessage message, MeetingProvider meetingProvider) {
+  void _handleHostTransferredMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
     final oldHostUserId = message.data['old_host_user_id'] as int?;
     final newHostUserId = message.data['new_host_user_id'] as int?;
 
     if (oldHostUserId == null || newHostUserId == null) return;
 
-    final authProvider = context.read<AuthProvider>();
-    final currentUserId = authProvider.currentUser?.id;
+    final authState = ref.read(authNotifierProvider);
+    final currentUserId = authState.currentUser?.id;
 
     // 更新参与者角色（会议信息已在transferHost方法中更新）
-    meetingProvider.updateParticipantRole(oldHostUserId, 'participant');
-    meetingProvider.updateParticipantRole(newHostUserId, 'host');
+    meetingNotifier.updateParticipantRole(oldHostUserId, 'participant');
+    meetingNotifier.updateParticipantRole(newHostUserId, 'host');
 
     // 重新加载会议信息以获取最新的主持人ID
-    meetingProvider.loadParticipants().catchError((e) {
+    meetingNotifier.loadParticipants().catchError((e) {
       debugPrint('重新加载参与者列表失败: $e');
     });
 
     // 显示系统消息
-    final newHostParticipant = meetingProvider.participants.firstWhere(
+    final newHostParticipant = meetingNotifier.participants.firstWhere(
       (p) => p.userId == newHostUserId,
       orElse: () => Participant(
         userId: newHostUserId,
@@ -291,15 +290,15 @@ class SignalingMessageHandler {
     onHostTransferred?.call(oldHostUserId, newHostUserId);
 
     // 如果是自己被转交为主持人，显示提示
-    if (currentUserId == newHostUserId && context.canUse) {
-      context.showSuccess('您已成为会议主持人');
+    if (currentUserId == newHostUserId && true) {
+      // 提示由调用方处理('您已成为会议主持人');
     }
   }
 
   /// 处理被移除消息
-  void _handleKickMessage(SignalingMessage message, MeetingProvider meetingProvider) {
-    final authProvider = context.read<AuthProvider>();
-    final currentUserId = authProvider.currentUser?.id ?? 0;
+  void _handleKickMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    final authState = ref.read(authNotifierProvider);
+    final currentUserId = authState.currentUser?.id ?? 0;
     final userIdStr = message.data['user_id'] as String?;
 
     // 检查是否是自己被移除
@@ -311,50 +310,35 @@ class SignalingMessageHandler {
     onUserKicked?.call(userId);
 
     // 显示提示
-    if (context.canUse) {
-      context.showError('您已被主持人移出会议');
+    if (true) {
+      // 提示由调用方处理('您已被主持人移出会议');
     }
 
     // 延迟退出，让用户看到提示
     Future.delayed(const Duration(seconds: 1), () async {
-      if (context.canUse) {
-        // 清理会议状态
-        await meetingProvider.leaveMeeting();
+      // 清理会议状态
+      await meetingNotifier.leaveMeeting();
 
-        // 返回主页
-        context.safeCall(() {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        });
-      }
+      // 返回主页（由调用方处理）
     });
   }
 
   /// 处理会议结束消息
-  void _handleMeetingEndedMessage(SignalingMessage message, MeetingProvider meetingProvider) {
-    final authProvider = context.read<AuthProvider>();
-    final currentUserId = authProvider.currentUser?.id ?? 0;
+  void _handleMeetingEndedMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    final authState = ref.read(authNotifierProvider);
+    final currentUserId = authState.currentUser?.id ?? 0;
     final isHost = meeting.hostUserId == currentUserId;
 
     onMeetingEnded?.call();
 
-    // 显示提示
-    if (context.canUse) {
-      context.showWarning(
-        isHost ? '会议已结束' : '会议已结束，正在退出...',
-      );
-    }
+    // 显示提示（由调用方处理）
 
     // 延迟退出，让用户看到提示
     Future.delayed(const Duration(seconds: 1), () async {
-      if (context.canUse) {
-        // 清理会议状态
-        await meetingProvider.leaveMeeting();
+      // 清理会议状态
+      await meetingNotifier.leaveMeeting();
 
-        // 返回主页
-        context.safeCall(() {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        });
-      }
+      // 返回主页（由调用方处理）
     });
   }
 

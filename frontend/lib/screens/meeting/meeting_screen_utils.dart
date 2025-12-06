@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../providers/meeting_provider.dart';
+import '../../providers/meeting/meeting_notifier.dart';
 import '../../utils/context_extensions.dart';
 import '../../utils/error_handler_extensions.dart';
 
@@ -34,11 +34,11 @@ class MeetingScreenUtils {
 
   /// 恢复音频连接（重连后调用）
   static Future<void> restoreAudioConnection(
-    MeetingProvider meetingProvider, {
+    MeetingNotifier meetingNotifier, {
     BuildContext? context,
   }) async {
     try {
-      final webrtcService = meetingProvider.webrtcService;
+      final webrtcService = meetingNotifier.webrtcService;
 
       // 等待一下确保WebSocket连接稳定
       await Future.delayed(const Duration(milliseconds: 500));

@@ -1,21 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/settings_service.dart';
-import '../services/api_service.dart';
-import '../services/signaling_service.dart';
 import '../config/api_config.dart';
-import '../utils/provider_extensions.dart';
 import '../utils/context_extensions.dart';
 import '../utils/error_handler_extensions.dart';
+import '../providers/services_providers.dart';
 
 /// 设置页面
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _settingsService = SettingsService();
   final _serverUrlController = TextEditingController();
   bool _isLoading = false;
@@ -43,7 +42,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final serverUrl = await _settingsService.getServerBaseUrl();
       _serverUrlController.text = serverUrl;
     } catch (e) {
-      if (context.canUse) {
+      if (mounted) {
         context.showError(e, defaultMessage: '加载设置失败');
       }
     } finally {
@@ -78,30 +77,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ApiConfig.setBaseUrl(serverUrl);
 
         // 检查 context 是否仍然有效
-        if (!context.canUse) return;
+        if (!mounted) return;
 
         // 重新初始化 API 服务
-        final apiService = context.read<ApiService>();
+        final apiService = ref.read(apiServiceProvider);
         apiService.reinitialize();
 
         // 重新初始化 Signaling 服务
         // 注意：如果当前在会议中，需要提示用户重新连接
-        if (!context.canUse) return;
-        final signalingService = context.read<SignalingService>();
+        if (!mounted) return;
+        final signalingService = ref.read(signalingServiceProvider);
         signalingService.reinitialize();
 
         setState(() {
           _hasChanges = false;
         });
 
-        if (context.canUse) {
+        if (mounted) {
           context.showSuccess('设置已保存');
         }
       } else {
         throw Exception('保存设置失败');
       }
     } catch (e) {
-      if (context.canUse) {
+      if (mounted) {
         context.showError(e, defaultMessage: '保存设置失败');
       }
     } finally {
