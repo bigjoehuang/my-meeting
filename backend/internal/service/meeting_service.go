@@ -41,6 +41,7 @@ type MeetingService interface {
 	GetUserActiveMeeting(userID int64) (*model.Meeting, error)
 	LeaveMeeting(participantID int64) error
 	LeaveMeetingByUserID(meetingID int64, userID int64) error
+	LeaveMeetingByUserIDWithReason(meetingID int64, userID int64, removedByHost bool) error
 	GetMeetingParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
 	GetMeetingParticipantsWithUsers(meetingID int64) ([]*ParticipantInfo, error)
 	GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool, getMutedByHostStatus func(meetingUUID string, userID int64) bool) ([]*ParticipantInfo, error)
@@ -276,13 +277,13 @@ func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string)
 	}
 
 	// Check if user was previously removed from this meeting
-	// If user has a non-active record in this meeting, they were removed by host and cannot rejoin
+	// Only users removed by host cannot rejoin; users who left voluntarily can rejoin
 	previousParticipant, err := s.meetingRepo.GetParticipantByMeetingIDAndUserID(meeting.ID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check previous participation: %w", err)
 	}
-	if previousParticipant != nil && !previousParticipant.IsActive {
-		// User was previously removed from this meeting, cannot rejoin
+	if previousParticipant != nil && !previousParticipant.IsActive && previousParticipant.RemovedByHost {
+		// User was previously removed by host from this meeting, cannot rejoin
 		return nil, ErrUserRemovedFromMeeting
 	}
 
@@ -381,8 +382,13 @@ func (s *meetingService) LeaveMeeting(participantID int64) error {
 	return s.meetingRepo.RemoveParticipant(participantID)
 }
 
-// LeaveMeetingByUserID removes a user from a meeting by user ID
+// LeaveMeetingByUserID removes a user from a meeting by user ID (默认主动离开)
 func (s *meetingService) LeaveMeetingByUserID(meetingID int64, userID int64) error {
+	return s.LeaveMeetingByUserIDWithReason(meetingID, userID, false)
+}
+
+// LeaveMeetingByUserIDWithReason removes a user from a meeting by user ID with reason
+func (s *meetingService) LeaveMeetingByUserIDWithReason(meetingID int64, userID int64, removedByHost bool) error {
 	participants, err := s.GetMeetingParticipants(meetingID)
 	if err != nil {
 		return err
@@ -391,7 +397,7 @@ func (s *meetingService) LeaveMeetingByUserID(meetingID int64, userID int64) err
 	// Find the participant by user ID
 	for _, p := range participants {
 		if p.UserID == userID && p.IsActive {
-			return s.meetingRepo.RemoveParticipant(p.ID)
+			return s.meetingRepo.RemoveParticipantWithReason(p.ID, removedByHost)
 		}
 	}
 

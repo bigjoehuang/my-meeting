@@ -33,6 +33,7 @@ type MeetingRepository interface {
 	GetActiveParticipantByUserID(userID int64) (*model.MeetingParticipant, error)
 	GetActiveParticipantByUserIDExcludingMeeting(userID int64, excludeMeetingID int64) (*model.MeetingParticipant, error)
 	RemoveParticipant(id int64) error
+	RemoveParticipantWithReason(id int64, removedByHost bool) error
 	UpdateParticipant(participant *model.MeetingParticipant) error
 	UpdateHostUserID(meetingID int64, newHostUserID int64) error
 }
@@ -325,12 +326,18 @@ func (r *meetingRepository) GetActiveParticipantByUserIDExcludingMeeting(userID 
 	return &participant, nil
 }
 
-// RemoveParticipant removes a participant from a meeting
+// RemoveParticipant removes a participant from a meeting (默认主动离开)
 func (r *meetingRepository) RemoveParticipant(id int64) error {
+	return r.RemoveParticipantWithReason(id, false)
+}
+
+// RemoveParticipantWithReason removes a participant from a meeting with reason
+func (r *meetingRepository) RemoveParticipantWithReason(id int64, removedByHost bool) error {
 	now := time.Now()
 	result := r.db.Model(&model.MeetingParticipant{}).Where("id = ?", id).Updates(map[string]interface{}{
-		"is_active":  false,
-		"leave_time": now,
+		"is_active":       false,
+		"leave_time":      now,
+		"removed_by_host": removedByHost,
 	})
 	if result.Error != nil {
 		return result.Error

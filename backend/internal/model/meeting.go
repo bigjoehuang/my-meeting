@@ -70,13 +70,14 @@ func (Invitation) TableName() string {
 
 // MeetingParticipant represents a participant in a meeting
 type MeetingParticipant struct {
-	ID        int64      `gorm:"primaryKey;autoIncrement" json:"id"`
-	MeetingID int64      `gorm:"index;not null" json:"meeting_id"`
-	UserID    int64      `gorm:"index;not null" json:"user_id"`
-	JoinTime  time.Time  `gorm:"autoCreateTime" json:"join_time"`
-	LeaveTime *time.Time `json:"leave_time"`
-	Role      string     `gorm:"type:varchar(20);default:'participant'" json:"role"`
-	IsActive  bool       `gorm:"default:true" json:"is_active"`
+	ID            int64      `gorm:"primaryKey;autoIncrement" json:"id"`
+	MeetingID    int64      `gorm:"index;not null" json:"meeting_id"`
+	UserID        int64      `gorm:"index;not null" json:"user_id"`
+	JoinTime      time.Time  `gorm:"autoCreateTime" json:"join_time"`
+	LeaveTime     *time.Time `json:"leave_time"`
+	Role          string     `gorm:"type:varchar(20);default:'participant'" json:"role"`
+	IsActive      bool       `gorm:"default:true" json:"is_active"`
+	RemovedByHost bool       `gorm:"default:false" json:"removed_by_host"` // 是否被主持人移除
 }
 
 // TableName 指定表名

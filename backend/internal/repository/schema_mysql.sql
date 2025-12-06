@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS meeting_participants (
     leave_time TIMESTAMP NULL,
     role VARCHAR(20) DEFAULT 'participant' COMMENT 'participant, host, moderator',
     is_active BOOLEAN DEFAULT TRUE,
+    removed_by_host BOOLEAN DEFAULT FALSE COMMENT '是否被主持人移除，TRUE表示被移除，FALSE表示主动离开',
     INDEX idx_participants_meeting_id (meeting_id),
     INDEX idx_participants_user_id (user_id),
     INDEX idx_participants_active (meeting_id, user_id, is_active),

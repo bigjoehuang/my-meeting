@@ -10,7 +10,7 @@ import '../../widgets/confirm_dialog.dart';
 import '../../screens/meeting/meeting_screen_utils.dart';
 
 /// 参与者列表区域组件
-class ParticipantsArea extends ConsumerWidget {
+class ParticipantsArea extends ConsumerStatefulWidget {
   final List<Participant> participants;
   final int? currentSpeakerId;
   final Meeting meeting;
@@ -25,7 +25,14 @@ class ParticipantsArea extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ParticipantsArea> createState() => _ParticipantsAreaState();
+}
+
+class _ParticipantsAreaState extends ConsumerState<ParticipantsArea> {
+  int? _selectedParticipantId;
+
+  @override
+  Widget build(BuildContext context) {
     // 使用 select 精确监听需要的状态，减少不必要的重建
     final currentUserId = ref.watch(
       authNotifierProvider.select((state) => state.currentUser?.id),
@@ -45,7 +52,7 @@ class ParticipantsArea extends ConsumerWidget {
                 const Icon(Icons.people, color: Colors.white),
                 const SizedBox(width: 8),
                 Text(
-                  '参与者 (${participants.length})',
+                  '参与者 (${widget.participants.length})',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -56,7 +63,7 @@ class ParticipantsArea extends ConsumerWidget {
             ),
           ),
           Expanded(
-            child: participants.isEmpty
+            child: widget.participants.isEmpty
                 ? const Center(
                     child: Text(
                       '暂无参与者',
@@ -65,15 +72,28 @@ class ParticipantsArea extends ConsumerWidget {
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.all(8),
-                    itemCount: participants.length,
+                    itemCount: widget.participants.length,
                     itemBuilder: (context, index) {
-                      final participant = participants[index];
-                      final isSpeaking = currentSpeakerId == participant.userId;
+                      final participant = widget.participants[index];
+                      final isSpeaking = widget.currentSpeakerId == participant.userId;
+                      final isSelected = _selectedParticipantId == participant.userId;
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
-                        color: isSpeaking ? Colors.green[50] : null,
-                        elevation: isSpeaking ? 4 : 1,
+                        color: isSpeaking 
+                            ? Colors.green[50] 
+                            : (isSelected ? Colors.blue[50] : null),
+                        elevation: isSpeaking ? 4 : (isSelected ? 2 : 1),
                         child: ListTile(
+                          onTap: () {
+                            // 点击切换选中状态
+                            setState(() {
+                              if (_selectedParticipantId == participant.userId) {
+                                _selectedParticipantId = null; // 取消选中
+                              } else {
+                                _selectedParticipantId = participant.userId; // 选中
+                              }
+                            });
+                          },
                           leading: AvatarWidget(
                             avatarUrl: participant.avatarUrl,
                             nickname: participant.nickname,
@@ -128,6 +148,127 @@ class ParticipantsArea extends ConsumerWidget {
                                   ),
                                 ),
                               ],
+                              // 主持人操作按钮，只在选中时显示
+                              if (isSelected) ...[
+                                Builder(
+                                  builder: (context) {
+                                    final currentHostUserId = currentMeeting?.hostUserId ?? widget.meeting.hostUserId;
+                                    final isCurrentHost = currentHostUserId == currentUserId;
+                                    
+                                    if (isCurrentHost && !participant.isHost) {
+                                      return Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const SizedBox(width: 8),
+                                          IconButton(
+                                            icon: Icon(
+                                              participant.isMuted ? Icons.volume_up : Icons.volume_off,
+                                              size: 18,
+                                              color: participant.isMuted ? Colors.green : Colors.orange,
+                                            ),
+                                            onPressed: () async {
+                                              final success = await widget.meetingNotifier.controlParticipantMute(
+                                                participant.userId,
+                                                !participant.isMuted,
+                                              );
+                                              if (context.mounted) {
+                                                if (success) {
+                                                  context.showSuccess(
+                                                    participant.isMuted
+                                                        ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话'
+                                                        : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
+                                                  );
+                                                } else {
+                                                  context.showError('操作失败');
+                                                }
+                                              }
+                                            },
+                                            tooltip: participant.isMuted ? '允许说话' : '禁言',
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.swap_horiz,
+                                              size: 18,
+                                              color: Colors.blue,
+                                            ),
+                                            onPressed: () async {
+                                              final confirmed = await ConfirmDialog.showTransferHost(
+                                                context: context,
+                                                participantName: participant.nickname.isNotEmpty
+                                                    ? participant.nickname
+                                                    : participant.username,
+                                              );
+                                              if (confirmed == true && context.mounted) {
+                                                final success = await widget.meetingNotifier.transferHost(participant.userId);
+                                                if (context.mounted) {
+                                                  if (success) {
+                                                    context.showSuccess(
+                                                      '主持人身份已转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
+                                                    );
+                                                    // 转交后取消选中
+                                                    setState(() {
+                                                      _selectedParticipantId = null;
+                                                    });
+                                                  } else {
+                                                    context.showError('转交失败');
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            tooltip: '转交主持人',
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.person_remove,
+                                              size: 18,
+                                              color: Colors.red,
+                                            ),
+                                            onPressed: () async {
+                                              final confirmed = await ConfirmDialog.showRemoveParticipant(
+                                                context: context,
+                                                participantName: participant.nickname.isNotEmpty
+                                                    ? participant.nickname
+                                                    : participant.username,
+                                              );
+                                              
+                                              if (confirmed == true && context.mounted) {
+                                                final success = await widget.meetingNotifier.removeParticipant(participant.userId);
+                                                if (context.mounted) {
+                                                  if (success) {
+                                                    context.showSuccess(
+                                                      '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
+                                                    );
+                                                    // 移除后取消选中
+                                                    setState(() {
+                                                      _selectedParticipantId = null;
+                                                    });
+                                                  } else {
+                                                    final errorState = ref.read(meetingNotifierProvider);
+                                                    context.showError(
+                                                      errorState.error,
+                                                      defaultMessage: '移除失败',
+                                                    );
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            tooltip: '移除参会者',
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(),
+                                          ),
+                                        ],
+                                      );
+                                    }
+                                    return const SizedBox.shrink();
+                                  },
+                                ),
+                              ],
                             ],
                           ),
                           subtitle: Text(
@@ -141,7 +282,7 @@ class ParticipantsArea extends ConsumerWidget {
                             children: [
                               Builder(
                                 builder: (context) {
-                                  final currentHostUserId = currentMeeting?.hostUserId ?? meeting.hostUserId;
+                                  final currentHostUserId = currentMeeting?.hostUserId ?? widget.meeting.hostUserId;
                                   final isHost = currentHostUserId == currentUserId;
                                   final isSelf = participant.userId == currentUserId;
                                   
@@ -164,109 +305,6 @@ class ParticipantsArea extends ConsumerWidget {
                                 color: participant.isMuted ? Colors.red : Colors.green,
                               ),
                               const SizedBox(width: 8),
-                              // 主持人可以控制其他人的麦克风和移除参会者
-                              Builder(
-                                builder: (context) {
-                                  final currentHostUserId = currentMeeting?.hostUserId ?? meeting.hostUserId;
-                                  final isCurrentHost = currentHostUserId == currentUserId;
-                                  
-                                  if (isCurrentHost && !participant.isHost) {
-                                    return Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          icon: Icon(
-                                            participant.isMuted ? Icons.volume_up : Icons.volume_off,
-                                            size: 18,
-                                            color: participant.isMuted ? Colors.green : Colors.orange,
-                                          ),
-                                          onPressed: () async {
-                                            final success = await meetingNotifier.controlParticipantMute(
-                                              participant.userId,
-                                              !participant.isMuted,
-                                            );
-                                            if (context.mounted) {
-                                              if (success) {
-                                                context.showSuccess(
-                                                  participant.isMuted
-                                                      ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话'
-                                                      : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
-                                                );
-                                              } else {
-                                                context.showError('操作失败');
-                                              }
-                                            }
-                                          },
-                                          tooltip: participant.isMuted ? '允许说话' : '禁言',
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(
-                                            Icons.swap_horiz,
-                                            size: 18,
-                                            color: Colors.blue,
-                                          ),
-                                          onPressed: () async {
-                                            final confirmed = await ConfirmDialog.showTransferHost(
-                                              context: context,
-                                              participantName: participant.nickname.isNotEmpty
-                                                  ? participant.nickname
-                                                  : participant.username,
-                                            );
-                                            if (confirmed == true && context.mounted) {
-                                              final success = await meetingNotifier.transferHost(participant.userId);
-                                              if (context.mounted) {
-                                                if (success) {
-                                                  context.showSuccess(
-                                                    '主持人身份已转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
-                                                  );
-                                                } else {
-                                                  context.showError('转交失败');
-                                                }
-                                              }
-                                            }
-                                          },
-                                          tooltip: '转交主持人',
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(
-                                            Icons.person_remove,
-                                            size: 18,
-                                            color: Colors.red,
-                                          ),
-                                          onPressed: () async {
-                                            final confirmed = await ConfirmDialog.showRemoveParticipant(
-                                              context: context,
-                                              participantName: participant.nickname.isNotEmpty
-                                                  ? participant.nickname
-                                                  : participant.username,
-                                            );
-                                            
-                                            if (confirmed == true && context.mounted) {
-                                              final success = await meetingNotifier.removeParticipant(participant.userId);
-                                              if (context.mounted) {
-                                                if (success) {
-                                                  context.showSuccess(
-                                                    '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
-                                                  );
-                                                } else {
-                                                  final errorState = ref.read(meetingNotifierProvider);
-                                                  context.showError(
-                                                    errorState.error,
-                                                    defaultMessage: '移除失败',
-                                                  );
-                                                }
-                                              }
-                                            }
-                                          },
-                                          tooltip: '移除参会者',
-                                        ),
-                                      ],
-                                    );
-                                  }
-                                  return const SizedBox.shrink();
-                                },
-                              ),
-                              const SizedBox(width: 4),
                               Text(
                                 MeetingScreenUtils.formatTime(participant.joinedAt),
                                 style: TextStyle(fontSize: 10, color: Colors.grey[600]),

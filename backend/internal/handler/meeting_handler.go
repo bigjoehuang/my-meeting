@@ -496,8 +496,8 @@ func (h *MeetingHandler) RemoveParticipant(c *gin.Context) {
 		return
 	}
 
-	// Also remove from database
-	err = h.meetingService.LeaveMeetingByUserID(meetingID, req.UserID)
+	// Also remove from database with reason (removed by host)
+	err = h.meetingService.LeaveMeetingByUserIDWithReason(meetingID, req.UserID, true)
 	if err != nil {
 		// Log error but don't fail the request since WebSocket message was sent
 		// Note: Error is logged but request succeeds since WebSocket message was sent
