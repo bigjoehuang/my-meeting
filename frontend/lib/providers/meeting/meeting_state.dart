@@ -17,3 +17,4 @@ class MeetingState with _$MeetingState {
   }) = _MeetingState;
 }
 
+
