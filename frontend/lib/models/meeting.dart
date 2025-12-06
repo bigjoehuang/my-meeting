@@ -80,7 +80,7 @@ class CreateMeetingRequest {
       'title': title,
       'description': description,
       'max_participants': maxParticipants,
-      if (startTime != null) 'start_time': startTime!.toIso8601String() + 'Z',
+      if (startTime != null) 'start_time': '${startTime!.toIso8601String()}Z',
     };
   }
 }

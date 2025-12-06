@@ -114,31 +114,32 @@ class VoiceActivityDetector {
     }
   }
   
-  /// 使用WebRTC统计API获取音频能量（需要RTCPeerConnection）
-  Future<double> _getAudioLevelFromStats(RTCPeerConnection peerConnection, MediaStreamTrack track) async {
-    try {
-      // 获取统计信息
-      final stats = await peerConnection.getStats(track);
-      
-      // 查找音频输入/输出统计
-      // stats是List<StatsReport>，直接遍历
-      for (var report in stats) {
-        if (report.type == 'media-source' || report.type == 'remote-inbound-rtp') {
-          // 尝试获取audioLevel或类似指标
-          // 注意：不同浏览器的统计API可能不同
-          if (report.values.containsKey('audioLevel')) {
-            final level = report.values['audioLevel'];
-            if (level is num) {
-              return level.toDouble();
-            }
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('获取音频统计失败: $e');
-    }
-    return 0.0;
-  }
+  // 使用WebRTC统计API获取音频能量（需要RTCPeerConnection）
+  // 注意：此方法当前未使用，保留以备将来需要
+  // Future<double> _getAudioLevelFromStats(RTCPeerConnection peerConnection, MediaStreamTrack track) async {
+  //   try {
+  //     // 获取统计信息
+  //     final stats = await peerConnection.getStats(track);
+  //     
+  //     // 查找音频输入/输出统计
+  //     // stats是List<StatsReport>，直接遍历
+  //     for (var report in stats) {
+  //       if (report.type == 'media-source' || report.type == 'remote-inbound-rtp') {
+  //         // 尝试获取audioLevel或类似指标
+  //         // 注意：不同浏览器的统计API可能不同
+  //         if (report.values.containsKey('audioLevel')) {
+  //           final level = report.values['audioLevel'];
+  //           if (level is num) {
+  //             return level.toDouble();
+  //           }
+  //         }
+  //       }
+  //     }
+  //   } catch (e) {
+  //     debugPrint('获取音频统计失败: $e');
+  //   }
+  //   return 0.0;
+  // }
   
   /// 更新说话状态
   void _updateSpeakingStatus(int userId, bool isSpeaking) {

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../providers/auth_provider.dart';
 import '../models/user.dart';
-import '../utils/error_display.dart';
+import '../utils/provider_extensions.dart';
+import '../utils/context_extensions.dart';
+import '../utils/error_handler_extensions.dart';
 import 'home_screen.dart';
 
 /// 注册界面
@@ -43,7 +44,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = context.read<AuthProvider>();
     
     // 确定头像URL：优先使用上传的图片，其次使用选中的系统头像
     String? avatarUrl;
@@ -65,13 +66,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
       avatarUrl: avatarUrl,
     );
 
-    if (success && mounted && context.mounted) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-      );
-    } else if (mounted && context.mounted) {
-      ErrorDisplay.showSimpleError(
-        context,
+    if (!context.canUse) return;
+
+    if (success) {
+      context.safeCall(() {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+        );
+      });
+    } else {
+      context.showError(
         authProvider.error,
         defaultMessage: '注册失败',
       );
@@ -80,7 +84,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final authProvider = Provider.of<AuthProvider>(context);
+    final authProvider = context.watch<AuthProvider>();
 
     return Scaffold(
       appBar: AppBar(
@@ -419,10 +423,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         });
       }
     } catch (e) {
-      if (mounted && context.mounted) {
-        ErrorDisplay.showSimpleError(
-          context,
-          '选择图片失败: $e',
+      if (context.canUse) {
+        context.showError(
+          e,
+          defaultMessage: '选择图片失败',
         );
       }
     }

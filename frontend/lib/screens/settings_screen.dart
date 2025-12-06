@@ -85,12 +85,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // 更新 ApiConfig
         ApiConfig.setBaseUrl(serverUrl);
 
+        // 检查 context 是否仍然有效
+        if (!mounted || !context.mounted) return;
+
         // 重新初始化 API 服务
         final apiService = Provider.of<ApiService>(context, listen: false);
         apiService.reinitialize();
 
         // 重新初始化 Signaling 服务
         // 注意：如果当前在会议中，需要提示用户重新连接
+        if (!mounted || !context.mounted) return;
         final signalingService = Provider.of<SignalingService>(context, listen: false);
         signalingService.reinitialize();
 
@@ -160,11 +164,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          const Row(
                             children: [
-                              const Icon(Icons.dns, color: Colors.blue),
-                              const SizedBox(width: 8),
-                              const Text(
+                              Icon(Icons.dns, color: Colors.blue),
+                              SizedBox(width: 8),
+                              Text(
                                 '服务器地址',
                                 style: TextStyle(
                                   fontSize: 18,

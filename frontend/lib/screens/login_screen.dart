@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
-import '../utils/error_display.dart';
+import '../utils/provider_extensions.dart';
+import '../utils/context_extensions.dart';
+import '../utils/error_handler_extensions.dart';
 import 'register_screen.dart';
 import 'home_screen.dart';
 
@@ -31,19 +32,22 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = context.read<AuthProvider>();
     final success = await authProvider.login(
       _usernameController.text.trim(),
       _passwordController.text,
     );
 
-    if (success && mounted && context.mounted) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-      );
-    } else if (mounted && context.mounted) {
-      ErrorDisplay.showSimpleError(
-        context,
+    if (!context.canUse) return;
+
+    if (success) {
+      context.safeCall(() {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+        );
+      });
+    } else {
+      context.showError(
         authProvider.error,
         defaultMessage: '登录失败',
       );
@@ -52,7 +56,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final authProvider = Provider.of<AuthProvider>(context);
+    final authProvider = context.watch<AuthProvider>();
 
     return Scaffold(
       appBar: AppBar(

@@ -24,9 +24,9 @@ class ApiConfig {
   static String get wsBaseUrl {
     // 将 http:// 或 https:// 转换为 ws:// 或 wss://
     if (_baseUrl.startsWith('https://')) {
-      return _baseUrl.replaceFirst('https://', 'wss://') + '/signaling/ws';
+      return '${_baseUrl.replaceFirst('https://', 'wss://')}/signaling/ws';
     } else {
-      return _baseUrl.replaceFirst('http://', 'ws://') + '/signaling/ws';
+      return '${_baseUrl.replaceFirst('http://', 'ws://')}/signaling/ws';
     }
   }
   
