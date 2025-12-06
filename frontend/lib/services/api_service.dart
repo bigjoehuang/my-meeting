@@ -6,70 +6,32 @@ import '../models/meeting.dart';
 import '../models/message.dart';
 import 'auth_service.dart';
 import '../utils/error_handler.dart';
+import 'api/dio_client.dart';
+import 'api/api_client.dart';
+import 'api/response_model.dart';
 
 /// API 服务类
 /// 负责与后端 RESTful API 通信
+/// 使用 Retrofit 风格的网络层
 class ApiService {
-  late Dio _dio;
-  final AuthService _authService;
+  final DioClient _dioClient;
+  late ApiClient _apiClient;
 
-  ApiService(this._authService) {
-    _initDio();
-  }
-
-  /// 初始化 Dio 实例
-  void _initDio() {
-    _dio = Dio(BaseOptions(
-      baseUrl: ApiConfig.apiBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    ));
-
-    // 添加请求拦截器，自动添加 token
-    _dio.interceptors.add(InterceptorsWrapper(
-      onRequest: (options, handler) {
-        final token = _authService.token;
-        if (token != null && token.isNotEmpty) {
-          options.headers['Authorization'] = 'Bearer $token';
-          // debugPrint('✅ 添加 Authorization header: Bearer ${token.substring(0, token.length > 20 ? 20 : token.length)}...');
-        } else {
-          debugPrint('⚠️ 警告: token 为空，无法添加 Authorization header');
-          debugPrint('   当前登录状态: ${_authService.isLoggedIn}');
-          debugPrint('   当前用户: ${_authService.currentUser?.username ?? "null"}');
-        }
-        handler.next(options);
-      },
-      onError: (error, handler) {
-        if (error.response?.statusCode == 401) {
-          debugPrint('❌ 401 错误: Token 过期或无效');
-          debugPrint('   响应数据: ${error.response?.data}');
-          // Token 过期，清除认证信息
-          _authService.logout();
-        }
-        handler.next(error);
-      },
-    ));
+  ApiService(AuthService authService) : _dioClient = DioClient(authService) {
+    _apiClient = ApiClient(_dioClient.dio);
   }
 
   /// 重新初始化 Dio（当服务器地址改变时调用）
   void reinitialize() {
-    _initDio();
+    _dioClient.reinitialize();
+    _apiClient = ApiClient(_dioClient.dio);
   }
 
   /// 用户注册
   Future<User> register(RegisterRequest request) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.registerEndpoint,
-        data: request.toJson(),
-      );
-      if (response.data['code'] == 200) {
-        return User.fromJson(response.data['data']);
-      }
-      throw Exception(response.data['message'] ?? '注册失败');
+      final response = await _apiClient.register(request);
+      return response.getDataOrThrow();
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '注册失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -79,17 +41,9 @@ class ApiService {
   /// 用户登录
   Future<LoginResponse> login(LoginRequest request) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.loginEndpoint,
-        data: request.toJson(),
-      );
-      if (response.data['code'] == 200) {
-        return LoginResponse.fromJson(response.data);
-      }
-      final errorMessage = response.data['message'] ?? '登录失败';
-      debugPrint('登录 API 返回错误: $errorMessage');
-      debugPrint('响应数据: ${response.data}');
-      throw Exception(errorMessage);
+      final response = await _apiClient.login(request);
+      final data = response.getDataOrThrow();
+      return data.toLoginResponse();
     } catch (e) {
       // 在控制台输出详细错误信息
       debugPrint('登录 API 调用失败: $e');
@@ -148,11 +102,8 @@ class ApiService {
   /// 获取用户信息
   Future<User> getUserProfile(int userId) async {
     try {
-      final response = await _dio.get('${ApiConfig.userProfileEndpoint}/$userId');
-      if (response.data['code'] == 200) {
-        return User.fromJson(response.data['data']);
-      }
-      throw Exception(response.data['message'] ?? '获取用户信息失败');
+      final response = await _apiClient.getUserProfile(userId);
+      return response.getDataOrThrow();
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '获取用户信息失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -162,24 +113,8 @@ class ApiService {
   /// 创建会议
   Future<Meeting> createMeeting(CreateMeetingRequest request) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.meetingsEndpoint,
-        data: request.toJson(),
-      );
-      // 后端可能返回 200 或 201 状态码
-      if (response.data['code'] == 200 || response.statusCode == 201 || response.statusCode == 200) {
-        final data = response.data['data'];
-        return Meeting(
-          id: data['id'] as int,
-          meetingId: data['meeting_id'] as String,
-          title: data['title'] as String,
-          description: data['description'] as String? ?? '',
-          hostUserId: data['host_user_id'] as int,
-          maxParticipants: data['max_participants'] as int? ?? 100,
-          createdAt: DateTime.now(),
-        );
-      }
-      throw Exception(response.data['message'] ?? '创建会议失败');
+      final response = await _apiClient.createMeeting(request);
+      return response.getDataOrThrow();
     } catch (e) {
       // 特殊处理：如果用户已在其他会议中
       if (e is DioException && e.response?.data != null) {
@@ -200,11 +135,8 @@ class ApiService {
   /// 获取会议信息
   Future<Meeting> getMeeting(int meetingId) async {
     try {
-      final response = await _dio.get('${ApiConfig.meetingsEndpoint}/$meetingId');
-      if (response.data['code'] == 200) {
-        return Meeting.fromJson(response.data['data']);
-      }
-      throw Exception(response.data['message'] ?? '获取会议信息失败');
+      final response = await _apiClient.getMeeting(meetingId);
+      return response.getDataOrThrow();
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '获取会议信息失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -219,17 +151,14 @@ class ApiService {
       final expirationHours = (expiresInMinutes / 60).ceil();
       final hours = expirationHours < 1 ? 1 : expirationHours;
       
-      final response = await _dio.post(
-        ApiConfig.invitationsEndpoint.replaceAll('{id}', meetingId.toString()),
-        data: {
-          'expiration_hours': hours,  // 后端期望的字段名和单位
+      final response = await _apiClient.createInvitation(
+        meetingId,
+        {
+          'expiration_hours': hours,
           'max_uses': maxUses,
         },
       );
-      if (response.data['code'] == 200 || response.statusCode == 201) {
-        return Invitation.fromJson(response.data['data']);
-      }
-      throw Exception(response.data['message'] ?? '创建邀请码失败');
+      return response.getDataOrThrow();
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '创建邀请码失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -239,27 +168,11 @@ class ApiService {
   /// 加入会议（只需要邀请码）
   Future<Meeting> joinMeeting(String inviteCode) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.joinEndpoint,
-        data: {
-          'invite_code': inviteCode,
-        },
-      );
-      if (response.data['code'] == 200) {
-        final data = response.data['data'];
-        // 返回会议信息（从响应中获取）
-        return Meeting(
-          id: data['meeting_id'] as int,
-          meetingId: data['meeting_uuid'] as String,
-          title: data['meeting_title'] as String,
-          description: '',
-          hostUserId: 0, // 响应中没有提供
-          maxParticipants: 100,
-          createdAt: DateTime.now(),
-          isActive: data['is_active'] as bool? ?? true,
-        );
-      }
-      throw Exception(response.data['message'] ?? '加入会议失败');
+      final response = await _apiClient.joinMeeting({
+        'invite_code': inviteCode,
+      });
+      final data = response.getDataOrThrow();
+      return data.toMeeting();
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '加入会议失败，请检查邀请码是否正确');
       throw Exception(friendlyMessage);
@@ -269,20 +182,12 @@ class ApiService {
   /// 获取用户当前所在的活跃会议
   Future<Meeting?> getUserActiveMeeting() async {
     try {
-      final response = await _dio.get(ApiConfig.userActiveMeetingEndpoint);
-      if (response.data['code'] == 200) {
-        final data = response.data['data'];
-        if (data == null || data is! Map<String, dynamic>) {
-          return null; // 用户不在任何会议中
-        }
-        try {
-          return Meeting.fromJson(data);
-        } catch (e) {
-          debugPrint('解析会议数据失败: $e, data: $data');
-          return null;
-        }
+      final response = await _apiClient.getUserActiveMeeting();
+      final data = response.data;
+      if (data == null) {
+        return null; // 用户不在任何会议中
       }
-      return null;
+      return data;
     } catch (e) {
       // 如果返回 200 但 data 为 null，表示用户不在任何会议中
       if (e is DioException) {
@@ -303,11 +208,7 @@ class ApiService {
   /// 结束会议（仅主持人）
   Future<void> endMeeting(int meetingId) async {
     try {
-      final response = await _dio.post(ApiConfig.endMeetingEndpoint(meetingId));
-      if (response.data['code'] == 200 || response.statusCode == 200) {
-        return;
-      }
-      throw Exception(response.data['message'] ?? '结束会议失败');
+      await _apiClient.endMeeting(meetingId);
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '结束会议失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -317,15 +218,9 @@ class ApiService {
   /// 离开会议
   Future<void> leaveMeeting(int meetingId) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.leaveEndpoint,
-        data: {
-          'meeting_id': meetingId,
-        },
-      );
-      if (response.data['code'] != 200) {
-        throw Exception(response.data['message'] ?? '离开会议失败');
-      }
+      await _apiClient.leaveMeeting({
+        'meeting_id': meetingId,
+      });
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '离开会议失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -335,16 +230,13 @@ class ApiService {
   /// 控制参与者的麦克风（仅主持人）
   Future<void> controlParticipantMute(int meetingId, int userId, bool isMuted) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.controlParticipantMuteEndpoint(meetingId),
-        data: {
+      await _apiClient.controlParticipantMute(
+        meetingId,
+        {
           'user_id': userId,
           'is_muted': isMuted,
         },
       );
-      if (response.data['code'] != 200) {
-        throw Exception(response.data['message'] ?? '控制麦克风失败');
-      }
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '控制麦克风失败');
       throw Exception(friendlyMessage);
@@ -354,15 +246,12 @@ class ApiService {
   /// 移除参会者（仅主持人）
   Future<void> removeParticipant(int meetingId, int userId) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.removeParticipantEndpoint(meetingId),
-        data: {
+      await _apiClient.removeParticipant(
+        meetingId,
+        {
           'user_id': userId,
         },
       );
-      if (response.data['code'] != 200) {
-        throw Exception(response.data['message'] ?? '移除参会者失败');
-      }
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '移除参会者失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -372,15 +261,12 @@ class ApiService {
   /// 转交主持人身份（仅当前主持人）
   Future<void> transferHost(int meetingId, int newHostUserId) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.transferHostEndpoint(meetingId),
-        data: {
+      await _apiClient.transferHost(
+        meetingId,
+        {
           'new_host_user_id': newHostUserId,
         },
       );
-      if (response.data['code'] != 200) {
-        throw Exception(response.data['message'] ?? '转交主持人身份失败');
-      }
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '转交主持人身份失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -390,19 +276,11 @@ class ApiService {
   /// 获取参与者列表
   Future<List<Participant>> getParticipants(int meetingId) async {
     try {
-      final response = await _dio.get(
-        ApiConfig.participantsEndpoint.replaceAll('{id}', meetingId.toString()),
-      );
-      if (response.data['code'] == 200) {
-        final data = response.data['data'];
-        if (data['participants'] is List) {
-          return (data['participants'] as List)
-              .map((json) => Participant.fromJson(json))
-              .toList();
-        }
-        return [];
-      }
-      throw Exception(response.data['message'] ?? '获取参与者列表失败');
+      final response = await _apiClient.getParticipants(meetingId);
+      final data = response.getDataOrThrow();
+      return data.participants
+          .map((json) => Participant.fromJson(json))
+          .toList();
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '获取参与者列表失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -412,14 +290,8 @@ class ApiService {
   /// 发送消息
   Future<ChatMessage> sendMessage(int meetingId, SendMessageRequest request) async {
     try {
-      final response = await _dio.post(
-        ApiConfig.messagesEndpoint.replaceAll('{id}', meetingId.toString()),
-        data: request.toJson(),
-      );
-      if (response.data['code'] == 200) {
-        return ChatMessage.fromJson(response.data['data']);
-      }
-      throw Exception(response.data['message'] ?? '发送消息失败');
+      final response = await _apiClient.sendMessage(meetingId, request);
+      return response.getDataOrThrow();
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '发送消息失败，请稍后重试');
       throw Exception(friendlyMessage);
@@ -429,28 +301,14 @@ class ApiService {
   /// 获取消息列表
   Future<List<ChatMessage>> getMessages(int meetingId, {int limit = 50, int? beforeId}) async {
     try {
-      final queryParams = {'limit': limit};
-      if (beforeId != null) {
-        queryParams['before_id'] = beforeId;
-      }
-      final response = await _dio.get(
-        ApiConfig.messagesEndpoint.replaceAll('{id}', meetingId.toString()),
-        queryParameters: queryParams,
-      );
-      if (response.data['code'] == 200) {
-        final data = response.data['data'];
-        if (data['messages'] is List) {
-          return (data['messages'] as List)
-              .map((json) => ChatMessage.fromJson(json))
-              .toList();
-        }
-        return [];
-      }
-      throw Exception(response.data['message'] ?? '获取消息列表失败');
+      final response = await _apiClient.getMessages(meetingId, limit: limit, beforeId: beforeId);
+      final data = response.getDataOrThrow();
+      return data.messages
+          .map((json) => ChatMessage.fromJson(json))
+          .toList();
     } catch (e) {
       final friendlyMessage = ErrorHandler.getFriendlyMessage(e, '获取消息列表失败，请稍后重试');
       throw Exception(friendlyMessage);
     }
   }
 }
-
