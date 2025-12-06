@@ -198,14 +198,21 @@ class SignalingMessageHandler {
 
   /// 处理麦克风状态变化消息
   void _handleMuteMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
-    final userIdStr = message.data['user_id'] as String?;
+    // 优先从 data['user_id'] 获取，如果没有则从 message.from 获取（容错处理）
+    final userIdStr = (message.data['user_id'] as String?) ?? message.from;
     final isMuted = message.data['muted'] as bool? ?? false;
     final byHost = message.data['by_host'] as bool? ?? false;
 
-    if (userIdStr == null) return;
+    if (userIdStr.isEmpty) {
+      debugPrint('⚠️ [麦克风状态] 无法获取用户ID，跳过处理');
+      return;
+    }
 
     final userId = int.tryParse(userIdStr);
-    if (userId == null) return;
+    if (userId == null) {
+      debugPrint('⚠️ [麦克风状态] 用户ID解析失败: $userIdStr');
+      return;
+    }
 
     try {
       final authState = ref.read(authNotifierProvider);

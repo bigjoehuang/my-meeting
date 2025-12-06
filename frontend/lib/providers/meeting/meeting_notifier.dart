@@ -706,6 +706,13 @@ class MeetingNotifier extends _$MeetingNotifier {
     }
     
     await _webrtcService.toggleMute();
+    
+    // 立即更新本地参与者的麦克风状态（因为后端不会将消息发送回发送者自己）
+    if (currentUserId != null && !_isDisposed) {
+      updateParticipantMuteStatus(currentUserId, newMutedState, byHost: false);
+      debugPrint('✅ [用户操作] 立即更新本地麦克风状态 - 用户ID: $currentUserId, 新状态: ${newMutedState ? "静音" : "开启"}');
+    }
+    
     debugPrint('✅ [用户操作] 切换麦克风成功 - 用户ID: $currentUserId, 新状态: ${newMutedState ? "静音" : "开启"}');
     return true;
   }

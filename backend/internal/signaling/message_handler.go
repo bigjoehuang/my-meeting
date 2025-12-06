@@ -24,6 +24,13 @@ func (c *Client) handleMessage(message *Message) {
 		if muted, ok := message.Data["muted"].(bool); ok {
 			c.IsMuted = muted
 		}
+		// 确保广播消息中包含 user_id 字段（前端需要）
+		if message.Data == nil {
+			message.Data = make(map[string]interface{})
+		}
+		if _, exists := message.Data["user_id"]; !exists {
+			message.Data["user_id"] = c.UserIDStr
+		}
 		// Broadcast status changes
 		c.hub.broadcast <- message
 	case "video":
@@ -55,6 +62,20 @@ func (c *Client) handleMessage(message *Message) {
 	case "chat":
 		// Save chat message to database and then broadcast
 		c.handleChatMessage(message)
+	case "ping":
+		// 处理心跳 ping 消息，回复 pong
+		pongMsg := &Message{
+			Type:      "pong",
+			From:      "server",
+			To:        c.UserIDStr,
+			MeetingID: c.MeetingID,
+			Data:      make(map[string]interface{}),
+		}
+		c.SendMessage(pongMsg)
+	case "pong":
+		// 处理心跳 pong 消息，静默处理（不需要回复）
+		// 前端发送 pong 作为对服务器 ping 的响应
+		// 这里可以记录心跳时间，但通常不需要额外处理
 	default:
 		log.Printf("Unknown message type: %s", message.Type)
 	}
