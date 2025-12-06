@@ -104,6 +104,30 @@ class ErrorDisplay {
     );
   }
 
+  /// 显示带操作按钮的错误信息
+  static void showErrorWithAction(
+    BuildContext context,
+    String message, {
+    String actionLabel = '重试',
+    required VoidCallback onAction,
+    Duration duration = const Duration(seconds: 3),
+  }) {
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        duration: duration,
+        action: SnackBarAction(
+          label: actionLabel,
+          textColor: Colors.white,
+          onPressed: onAction,
+        ),
+      ),
+    );
+  }
+
   /// 显示错误详情对话框
   static void _showErrorDetailDialog(BuildContext context, String error) {
     if (!context.mounted) return;

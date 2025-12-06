@@ -60,21 +60,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 验证 URL 格式
     final serverUrl = _serverUrlController.text.trim();
     if (serverUrl.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('服务器地址不能为空'),
-          backgroundColor: Colors.red,
-        ),
+      ErrorDisplay.showSimpleError(
+        context,
+        '服务器地址不能为空',
       );
       return;
     }
 
     if (!serverUrl.startsWith('http://') && !serverUrl.startsWith('https://')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('服务器地址必须以 http:// 或 https:// 开头'),
-          backgroundColor: Colors.red,
-        ),
+      ErrorDisplay.showSimpleError(
+        context,
+        '服务器地址必须以 http:// 或 https:// 开头',
       );
       return;
     }

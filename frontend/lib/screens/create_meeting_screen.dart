@@ -36,11 +36,9 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     if (!authProvider.isLoggedIn) {
       if (mounted && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('请先登录'),
-            backgroundColor: Colors.red,
-          ),
+        ErrorDisplay.showSimpleError(
+          context,
+          '请先登录',
         );
         Navigator.of(context).pushReplacementNamed('/login');
       }

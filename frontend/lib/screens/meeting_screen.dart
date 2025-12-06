@@ -590,12 +590,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
             final userId = int.tryParse(userIdStr);
             if (userId == currentUserId) {
               // 显示提示
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('您已被主持人移出会议'),
-                  duration: Duration(seconds: 3),
-                  backgroundColor: Colors.red,
-                ),
+              ErrorDisplay.showSimpleError(
+                context,
+                '您已被主持人移出会议',
+                duration: const Duration(seconds: 3),
               );
               
               // 延迟退出，让用户看到提示
@@ -797,12 +795,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
     // 检查网络连接
     if (!_isNetworkConnected) {
       if (mounted && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('网络连接已断开，无法发送消息'),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.red,
-          ),
+        ErrorDisplay.showSimpleError(
+          context,
+          '网络连接已断开，无法发送消息',
         );
       }
       return;
@@ -888,19 +883,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
         });
         
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('消息发送失败'),
-              duration: const Duration(seconds: 2),
-              backgroundColor: Colors.red,
-              action: SnackBarAction(
-                label: '重试',
-                textColor: Colors.white,
-                onPressed: () {
-                  _retrySendMessage(tempId);
-                },
-              ),
-            ),
+          ErrorDisplay.showErrorWithAction(
+            context,
+            '消息发送失败',
+            actionLabel: '重试',
+            onAction: () {
+              _retrySendMessage(tempId);
+            },
           );
         }
       }
