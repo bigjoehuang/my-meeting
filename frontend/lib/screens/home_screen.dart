@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/auth/auth_notifier.dart';
 import '../providers/meeting/meeting_notifier.dart';
 import 'create_meeting_screen.dart';
@@ -86,7 +87,7 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(height: 24),
 
                   const Text(
-                    '欢迎使用会议应用',
+                    '欢迎使用',
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
@@ -96,14 +97,16 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(height: 32),
 
                   // 如果正在会议中，显示返回会议按钮
-                  if (meetingState.isInMeeting && meetingState.currentMeeting != null) ...[
+                  if (meetingState.isInMeeting &&
+                      meetingState.currentMeeting != null) ...[
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => MeetingScreen(meeting: meetingState.currentMeeting!),
+                              builder: (_) => MeetingScreen(
+                                  meeting: meetingState.currentMeeting!),
                             ),
                           );
                         },
@@ -115,13 +118,13 @@ class HomeScreen extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
                           backgroundColor: Colors.green,
                           foregroundColor: Colors.white,
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 18),
                   ],
 
@@ -132,13 +135,16 @@ class HomeScreen extends ConsumerWidget {
                           ? null
                           : () {
                               Navigator.of(context).push(
-                                MaterialPageRoute(builder: (_) => const CreateMeetingScreen()),
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const CreateMeetingScreen()),
                               );
                             },
                       icon: const Icon(Icons.add_circle_outline, size: 20),
                       label: const Text('创建会议', style: TextStyle(fontSize: 16)),
                       style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
                       ),
                     ),
                   ),
@@ -152,13 +158,15 @@ class HomeScreen extends ConsumerWidget {
                           ? null
                           : () {
                               Navigator.of(context).push(
-                                MaterialPageRoute(builder: (_) => const JoinMeetingScreen()),
+                                MaterialPageRoute(
+                                    builder: (_) => const JoinMeetingScreen()),
                               );
                             },
                       icon: const Icon(Icons.login, size: 20),
                       label: const Text('加入会议', style: TextStyle(fontSize: 16)),
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
                       ),
                     ),
                   ),
@@ -171,4 +179,3 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 }
-

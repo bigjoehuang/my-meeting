@@ -1,6 +1,13 @@
 package main
 
 import (
+	"context"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
 	"meeting-app/internal/app"
 	"meeting-app/internal/config"
 	"meeting-app/internal/handler"
@@ -48,14 +55,41 @@ func main() {
 	// Register API routes
 	handler.RegisterRoutes(router, services)
 
-	// Start server
+	// Create HTTP server
 	port := cfg.Server.Port
-	logger.WithFields(map[string]interface{}{
-		"port": port,
-		"mode": cfg.Server.Mode,
-	}).Info("Server starting")
-	
-	if err := router.Run(":" + port); err != nil {
-		logger.Fatal("Failed to start server: ", err)
+	server := &http.Server{
+		Addr:    ":" + port,
+		Handler: router,
 	}
+
+	// Start server in a goroutine
+	go func() {
+		logger.WithFields(map[string]interface{}{
+			"port": port,
+			"mode": cfg.Server.Mode,
+		}).Info("Server starting")
+		
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Fatal("Failed to start server: ", err)
+		}
+	}()
+
+	// Wait for interrupt signal to gracefully shutdown the server
+	quit := make(chan os.Signal, 1)
+	// SIGINT (Ctrl+C) and SIGTERM (kill command)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	logger.Info("Shutting down server...")
+
+	// The context is used to inform the server it has 10 seconds to finish
+	// the request it is currently handling
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := server.Shutdown(ctx); err != nil {
+		logger.Error("Server forced to shutdown: ", err)
+	}
+
+	logger.Info("Server exited")
 }

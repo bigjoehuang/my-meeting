@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'services/settings_service.dart';
 import 'providers/auth/auth_notifier.dart';
+import 'utils/app_lifecycle_handler.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'config/api_config.dart';
@@ -33,11 +34,45 @@ void main() async {
   );
 }
 
-class MyApp extends ConsumerWidget {
+class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    // 注册生命周期观察者
+    WidgetsBinding.instance.addObserver(this);
+    // 初始化应用生命周期处理器（监听 Ctrl+C 等信号）
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      AppLifecycleHandler.initialize(ref);
+    });
+  }
+
+  @override
+  void dispose() {
+    // 移除生命周期观察者
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    
+    // 当应用进入 detached 状态（即将关闭）时，清理会议
+    if (state == AppLifecycleState.detached ||
+        state == AppLifecycleState.paused) {
+      AppLifecycleHandler.handleAppClosing(ref);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // 初始化认证状态（只在首次构建时）
     final authState = ref.watch(authNotifierProvider);
     
