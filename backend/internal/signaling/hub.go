@@ -81,6 +81,49 @@ func (h *Hub) registerClient(client *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	// 检查是否有同一用户在同一会议中的旧连接，如果有则断开
+	if h.meetings[client.MeetingID] != nil {
+		for oldClient := range h.meetings[client.MeetingID] {
+			if oldClient.UserID == client.UserID && oldClient != client {
+				// 发现同一用户的旧连接，断开它
+				logger.WithFields(map[string]interface{}{
+					"user_id":    client.UserID,
+					"meeting_id": client.MeetingID,
+					"reason":     "new device joined",
+				}).Info("Disconnecting old client due to new device join")
+				
+				// 发送被踢出消息给旧客户端
+				kickMessage := &Message{
+					Type:      "kicked",
+					From:      "server",
+					MeetingID: client.MeetingID,
+					Data: map[string]interface{}{
+						"user_id": client.UserIDStr,
+						"reason":  "您已在其他设备上加入会议",
+					},
+				}
+				select {
+				case oldClient.send <- kickMessage:
+				default:
+				}
+				
+				// 断开旧连接（异步处理，避免阻塞）
+				delete(h.meetings[client.MeetingID], oldClient)
+				close(oldClient.send)
+				go func() {
+					defer func() {
+						if r := recover(); r != nil {
+							logger.WithFields(map[string]interface{}{
+								"error": r,
+							}).Error("Error closing old client connection")
+						}
+					}()
+					oldClient.conn.Close()
+				}()
+			}
+		}
+	}
+
 	if h.meetings[client.MeetingID] == nil {
 		h.meetings[client.MeetingID] = make(map[*Client]bool)
 	}
