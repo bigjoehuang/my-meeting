@@ -29,6 +29,7 @@ type MeetingRepository interface {
 	GetParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
 	GetParticipantsWithUsers(meetingID int64) ([]*ParticipantWithUser, error)
 	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
+	GetParticipantByMeetingIDAndUserID(meetingID int64, userID int64) (*model.MeetingParticipant, error)
 	GetActiveParticipantByUserID(userID int64) (*model.MeetingParticipant, error)
 	GetActiveParticipantByUserIDExcludingMeeting(userID int64, excludeMeetingID int64) (*model.MeetingParticipant, error)
 	RemoveParticipant(id int64) error
@@ -255,6 +256,24 @@ func (r *meetingRepository) GetParticipantsWithUsers(meetingID int64) ([]*Partic
 func (r *meetingRepository) GetParticipantByID(id int64) (*model.MeetingParticipant, error) {
 	var participant model.MeetingParticipant
 	err := r.db.First(&participant, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &participant, nil
+}
+
+// GetParticipantByMeetingIDAndUserID retrieves a participant record by meeting ID and user ID
+// This method returns the participant record regardless of is_active status
+// Used to check if a user was previously in a meeting (including removed participants)
+func (r *meetingRepository) GetParticipantByMeetingIDAndUserID(meetingID int64, userID int64) (*model.MeetingParticipant, error) {
+	var participant model.MeetingParticipant
+	err := r.db.Where("meeting_id = ? AND user_id = ?", meetingID, userID).
+		Order("join_time DESC").
+		Limit(1).
+		First(&participant).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

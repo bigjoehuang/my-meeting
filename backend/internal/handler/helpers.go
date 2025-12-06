@@ -21,7 +21,7 @@ func getUserID(c *gin.Context) int64 {
 func requireAuth(c *gin.Context) bool {
 	userID := getUserID(c)
 	if userID == 0 {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeUnauthorized, "User not authenticated")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeUnauthorized)
 		return false
 	}
 	return true
@@ -32,7 +32,7 @@ func parseIDParam(c *gin.Context, paramName string) (int64, error) {
 	idStr := c.Param(paramName)
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid ID parameter")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
 		return 0, err
 	}
 	return id, nil

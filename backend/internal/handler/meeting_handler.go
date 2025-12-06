@@ -47,7 +47,7 @@ func (h *MeetingHandler) CreateMeeting(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
 		return
 	}
 
@@ -113,7 +113,7 @@ func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
 		return
 	}
 
@@ -144,7 +144,7 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
 		return
 	}
 
@@ -214,7 +214,7 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
 		return
 	}
 
@@ -227,7 +227,7 @@ func (h *MeetingHandler) LeaveMeeting(c *gin.Context) {
 
 	// 检查用户是否是主持人，如果是主持人，必须先结束会议
 	if meeting.HostUserID == userID {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeHostMustEndMeeting, "主持人必须先结束会议才能离开")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeHostMustEndMeeting)
 		return
 	}
 
@@ -346,7 +346,7 @@ func (h *MeetingHandler) EndMeeting(c *gin.Context) {
 
 	// Check if user is the host
 	if meeting.HostUserID != userID {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost, "Only the host can end the meeting")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost)
 		return
 	}
 
@@ -394,7 +394,7 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 
 	// Check if user is the host
 	if meeting.HostUserID != hostUserID {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost, "Only the host can control participant microphone")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost)
 		return
 	}
 
@@ -404,20 +404,22 @@ func (h *MeetingHandler) ControlParticipantMute(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		// 记录详细的验证错误信息
+		fmt.Printf("❌ [ControlParticipantMute] JSON 绑定失败: %v\n", err)
+		middleware.ErrorResponseWithDetails(c, errors.ErrCodeValidationFailed, err.Error())
 		return
 	}
 
 	// Cannot mute yourself
 	if req.UserID == hostUserID {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf, "Cannot control your own microphone")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf)
 		return
 	}
 
 	// Set mute status via signaling hub
 	success := h.signalingHub.SetClientMuteStatus(meeting.MeetingID, req.UserID, req.IsMuted, hostUserID)
 	if !success {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound, "Participant not found in meeting")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound)
 		return
 	}
 
@@ -448,7 +450,7 @@ func (h *MeetingHandler) RemoveParticipant(c *gin.Context) {
 
 	// Check if user is the host
 	if meeting.HostUserID != hostUserID {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost, "Only the host can remove participants")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost)
 		return
 	}
 
@@ -457,20 +459,22 @@ func (h *MeetingHandler) RemoveParticipant(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		// 记录详细的验证错误信息
+		fmt.Printf("❌ [RemoveParticipant] JSON 绑定失败: %v\n", err)
+		middleware.ErrorResponseWithDetails(c, errors.ErrCodeValidationFailed, err.Error())
 		return
 	}
 
 	// Cannot remove yourself
 	if req.UserID == hostUserID {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf, "Cannot remove yourself")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf)
 		return
 	}
 
 	// Remove participant via signaling hub (sends kick message)
 	success := h.signalingHub.RemoveParticipant(meeting.MeetingID, req.UserID, hostUserID)
 	if !success {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound, "Participant not found in meeting")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeParticipantNotFound)
 		return
 	}
 
@@ -508,7 +512,7 @@ func (h *MeetingHandler) TransferHost(c *gin.Context) {
 
 	// 验证当前用户是主持人
 	if meeting.HostUserID != currentHostUserID {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost, "只有当前主持人可以转交主持人身份")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeNotHost)
 		return
 	}
 
@@ -517,13 +521,15 @@ func (h *MeetingHandler) TransferHost(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "无效的请求参数")
+		// 记录详细的验证错误信息
+		fmt.Printf("❌ [TransferHost] JSON 绑定失败: %v\n", err)
+		middleware.ErrorResponseWithDetails(c, errors.ErrCodeValidationFailed, err.Error())
 		return
 	}
 
 	// 不能转交给自己
 	if req.NewHostUserID == currentHostUserID {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf, "不能将主持人身份转交给自己")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeCannotModifySelf)
 		return
 	}
 

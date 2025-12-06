@@ -19,25 +19,27 @@ func MapServiceErrorToAppError(err error) *AppError {
 	// Map service errors to error codes
 	switch err {
 	case service.ErrUserNotFound:
-		return NewAppError(ErrCodeUserNotFound, "User not found")
+		return NewAppError(ErrCodeUserNotFound, "用户不存在")
 	case service.ErrUserAlreadyExists:
-		return NewAppError(ErrCodeUserAlreadyExists, "User already exists")
+		return NewAppError(ErrCodeUserAlreadyExists, "用户已存在")
 	case service.ErrInvalidUsername:
-		return NewAppError(ErrCodeInvalidUsername, "Invalid username format")
+		return NewAppError(ErrCodeInvalidUsername, "用户名格式无效")
 	case service.ErrInvalidEmail:
-		return NewAppError(ErrCodeInvalidEmail, "Invalid email format")
+		return NewAppError(ErrCodeInvalidEmail, "邮箱格式无效")
 	case service.ErrWeakPassword:
-		return NewAppError(ErrCodeWeakPassword, "Password is too weak")
+		return NewAppError(ErrCodeWeakPassword, "密码强度不足")
 	case service.ErrInvalidPassword:
-		return NewAppError(ErrCodeInvalidPassword, "Invalid password")
+		return NewAppError(ErrCodeInvalidPassword, "密码无效")
 	case service.ErrMeetingNotFound:
-		return NewAppError(ErrCodeMeetingNotFound, "Meeting not found")
+		return NewAppError(ErrCodeMeetingNotFound, "会议不存在")
 	case service.ErrInvalidInviteCode:
-		return NewAppError(ErrCodeInvalidInviteCode, "Invalid invitation code")
+		return NewAppError(ErrCodeInvalidInviteCode, "邀请码无效")
 	case service.ErrInviteCodeExpired:
-		return NewAppError(ErrCodeInviteCodeExpired, "Invitation code has expired")
+		return NewAppError(ErrCodeInviteCodeExpired, "邀请码已过期")
 	case service.ErrMeetingNotActive:
-		return NewAppError(ErrCodeMeetingNotActive, "Meeting is not active")
+		return NewAppError(ErrCodeMeetingNotActive, "会议未激活")
+	case service.ErrUserRemovedFromMeeting:
+		return NewAppError(ErrCodeUserRemovedFromMeeting, "您已被移除此会议，无法再次加入")
 	}
 
 	// Return nil to let MapServiceError handle string matching

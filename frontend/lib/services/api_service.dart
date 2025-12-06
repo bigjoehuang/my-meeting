@@ -144,6 +144,17 @@ class ApiService {
   /// 创建邀请码
   Future<Invitation> createInvitation(int meetingId, {int expiresInMinutes = 60, int maxUses = 10}) async {
     try {
+      // 确保参数类型正确
+      if (meetingId <= 0) {
+        throw Exception('会议ID无效');
+      }
+      if (expiresInMinutes <= 0) {
+        throw Exception('过期时间无效');
+      }
+      if (maxUses < 0) {
+        throw Exception('最大使用次数无效');
+      }
+      
       // 后端期望 expiration_hours（小时），且最小值为1
       // 将分钟转换为小时，至少为1小时
       final expirationHours = (expiresInMinutes / 60).ceil();
@@ -216,6 +227,11 @@ class ApiService {
   /// 离开会议
   Future<void> leaveMeeting(int meetingId) async {
     try {
+      // 确保参数类型正确
+      if (meetingId <= 0) {
+        throw Exception('会议ID无效');
+      }
+      
       await _apiClient.leaveMeeting({
         'meeting_id': meetingId,
       });
@@ -231,6 +247,9 @@ class ApiService {
       // 确保参数类型正确
       if (userId <= 0) {
         throw Exception('用户ID无效');
+      }
+      if (meetingId <= 0) {
+        throw Exception('会议ID无效');
       }
       
       final body = <String, dynamic>{
@@ -257,6 +276,14 @@ class ApiService {
   /// 移除参会者（仅主持人）
   Future<void> removeParticipant(int meetingId, int userId) async {
     try {
+      // 确保参数类型正确
+      if (userId <= 0) {
+        throw Exception('用户ID无效');
+      }
+      if (meetingId <= 0) {
+        throw Exception('会议ID无效');
+      }
+      
       await _apiClient.removeParticipant(
         meetingId,
         {
@@ -272,6 +299,14 @@ class ApiService {
   /// 转交主持人身份（仅当前主持人）
   Future<void> transferHost(int meetingId, int newHostUserId) async {
     try {
+      // 确保参数类型正确
+      if (newHostUserId <= 0) {
+        throw Exception('新主持人用户ID无效');
+      }
+      if (meetingId <= 0) {
+        throw Exception('会议ID无效');
+      }
+      
       await _apiClient.transferHost(
         meetingId,
         {

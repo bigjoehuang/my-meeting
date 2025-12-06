@@ -42,6 +42,7 @@ class DioClient {
         }
         
         // 确保请求体中的整数类型正确（修复可能的类型问题）
+        // Dio 会自动序列化 Map 为 JSON，但需要确保类型正确
         if (options.data != null && options.data is Map) {
           final data = options.data as Map<String, dynamic>;
           final fixedData = <String, dynamic>{};
@@ -51,13 +52,19 @@ class DioClient {
             final value = entry.value;
             
             // 确保整数类型正确（避免 double 类型）
-            if (value is num && value == value.roundToDouble()) {
-              fixedData[key] = value.toInt();
+            // 如果值是数字且是整数，转换为 int
+            if (value is num) {
+              if (value == value.roundToDouble()) {
+                fixedData[key] = value.toInt();
+              } else {
+                fixedData[key] = value;
+              }
             } else {
               fixedData[key] = value;
             }
           }
           
+          // 更新请求体，让 Dio 自动序列化
           options.data = fixedData;
         }
         

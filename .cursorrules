@@ -41,6 +41,32 @@
 - md文件统一到 docs/ 目录下，不要在其他地方创建md文件
 - 前端的组件代码,要换行隔开
 
+## Backend 错误处理规范
+
+1. **错误消息统一管理**
+   - 所有错误消息必须使用中文
+   - 错误消息统一在 `backend/internal/errors/error_codes.go` 的 `errorCodeMap` 中定义（Description 字段）
+   - Handler 中**禁止**硬编码错误消息，必须通过错误码自动读取
+
+2. **错误响应方法使用规范**
+   - 使用 `middleware.ErrorResponseWithCode(c, errors.ErrCodeXXX)` - 只需传入错误码，消息自动从错误码定义中读取
+   - 使用 `middleware.ErrorResponseWithDetails(c, errors.ErrCodeXXX, details)` - 错误消息自动读取，details 为额外详细信息
+   - 使用 `middleware.ErrorResponse(c, err)` - 自动映射 service 层错误到错误码
+
+3. **错误码定义规范**
+   - 所有错误码的 Description 字段必须使用中文
+   - Description 是返回给用户看的错误消息
+   - 错误码定义在 `backend/internal/errors/error_codes.go` 中
+
+4. **示例**
+   ```go
+   // ✅ 正确：只传错误码，消息自动读取
+   middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
+   
+   // ❌ 错误：不要在 handler 中硬编码消息
+   middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "请求参数无效")
+   ```
+
 ## Flutter/Dart 开发规则
 
 ### 1. 代码风格和命名规范

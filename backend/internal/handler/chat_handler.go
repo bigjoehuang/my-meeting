@@ -40,7 +40,7 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
 		return
 	}
 

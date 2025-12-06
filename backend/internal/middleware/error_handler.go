@@ -42,14 +42,18 @@ func ErrorResponse(c *gin.Context, err error) {
 }
 
 // ErrorResponseWithCode creates a standardized error response with specific error code
-func ErrorResponseWithCode(c *gin.Context, code errors.ErrorCode, message string) {
-	appErr := errors.NewAppError(code, message)
+// The error message is automatically retrieved from the error code definition
+func ErrorResponseWithCode(c *gin.Context, code errors.ErrorCode) {
+	info := errors.GetErrorCodeInfo(code)
+	appErr := errors.NewAppError(code, info.Description)
 	c.JSON(appErr.HTTPStatus, appErr.ToResponse())
 }
 
 // ErrorResponseWithDetails creates a standardized error response with details
-func ErrorResponseWithDetails(c *gin.Context, code errors.ErrorCode, message, details string) {
-	appErr := errors.NewAppErrorWithDetails(code, message, details)
+// The error message is automatically retrieved from the error code definition
+func ErrorResponseWithDetails(c *gin.Context, code errors.ErrorCode, details string) {
+	info := errors.GetErrorCodeInfo(code)
+	appErr := errors.NewAppErrorWithDetails(code, info.Description, details)
 	c.JSON(appErr.HTTPStatus, appErr.ToResponse())
 }
 

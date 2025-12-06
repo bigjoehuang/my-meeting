@@ -51,7 +51,7 @@ type UserResponse struct {
 func (h *UserHandler) Register(c *gin.Context) {
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
 		return
 	}
 
@@ -74,7 +74,7 @@ func (h *UserHandler) Register(c *gin.Context) {
 func (h *UserHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed, "Invalid request parameters")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeValidationFailed)
 		return
 	}
 
@@ -82,9 +82,9 @@ func (h *UserHandler) Login(c *gin.Context) {
 	if err != nil {
 		// Map service errors to appropriate error codes
 		if err == service.ErrUserNotFound {
-			middleware.ErrorResponseWithCode(c, errors.ErrCodeUserNotFound, "用户名不存在")
+			middleware.ErrorResponseWithCode(c, errors.ErrCodeUserNotFound)
 		} else if err == service.ErrInvalidPassword {
-			middleware.ErrorResponseWithCode(c, errors.ErrCodeInvalidPassword, "密码错误")
+			middleware.ErrorResponseWithCode(c, errors.ErrCodeInvalidPassword)
 		} else {
 			middleware.ErrorResponse(c, err)
 		}
@@ -94,7 +94,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 	// Generate JWT token
 	token, err := middleware.GenerateToken(user.ID, user.Username)
 	if err != nil {
-		middleware.ErrorResponseWithCode(c, errors.ErrCodeInternalServer, "Failed to generate token")
+		middleware.ErrorResponseWithCode(c, errors.ErrCodeInternalServer)
 		return
 	}
 

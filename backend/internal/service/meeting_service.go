@@ -275,7 +275,18 @@ func (s *meetingService) JoinMeeting(meetingID int64, userID int64, role string)
 		return nil, err
 	}
 
-	// Check if user is already in this meeting
+	// Check if user was previously removed from this meeting
+	// If user has a non-active record in this meeting, they were removed by host and cannot rejoin
+	previousParticipant, err := s.meetingRepo.GetParticipantByMeetingIDAndUserID(meeting.ID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check previous participation: %w", err)
+	}
+	if previousParticipant != nil && !previousParticipant.IsActive {
+		// User was previously removed from this meeting, cannot rejoin
+		return nil, ErrUserRemovedFromMeeting
+	}
+
+	// Check if user is already in this meeting (active)
 	existingParticipant, err := s.meetingRepo.GetActiveParticipantByUserID(userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check existing participation: %w", err)
