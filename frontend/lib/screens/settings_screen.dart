@@ -103,11 +103,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         });
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('设置已保存'),
-              backgroundColor: Colors.green,
-            ),
+          ErrorDisplay.showSuccess(
+            context,
+            '设置已保存',
           );
         }
       } else {

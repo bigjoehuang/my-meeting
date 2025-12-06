@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// 统一的错误显示工具类
+/// 统一的消息显示工具类（包含错误、成功、警告提示）
 class ErrorDisplay {
   /// 显示错误信息（带查看详情功能）
   /// 
@@ -53,6 +53,57 @@ class ErrorDisplay {
     );
   }
 
+  /// 显示成功信息
+  static void showSuccess(
+    BuildContext context,
+    String message, {
+    Duration duration = const Duration(seconds: 2),
+  }) {
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.green,
+        duration: duration,
+      ),
+    );
+  }
+
+  /// 显示警告信息
+  static void showWarning(
+    BuildContext context,
+    String message, {
+    Duration duration = const Duration(seconds: 3),
+  }) {
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.orange,
+        duration: duration,
+      ),
+    );
+  }
+
+  /// 显示信息提示（蓝色）
+  static void showInfo(
+    BuildContext context,
+    String message, {
+    Duration duration = const Duration(seconds: 2),
+  }) {
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.blue,
+        duration: duration,
+      ),
+    );
+  }
+
   /// 显示错误详情对话框
   static void _showErrorDetailDialog(BuildContext context, String error) {
     if (!context.mounted) return;
@@ -75,12 +126,7 @@ class ErrorDisplay {
               Clipboard.setData(ClipboardData(text: error));
               if (context.mounted) {
                 Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('错误信息已复制到剪贴板'),
-                    duration: Duration(seconds: 1),
-                  ),
-                );
+                showSuccess(context, '错误信息已复制到剪贴板', duration: const Duration(seconds: 1));
               }
             },
           ),

@@ -71,11 +71,9 @@ class MeetingInfoDialog extends StatelessWidget {
                 icon: const Icon(Icons.copy, size: 20),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: value));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('已复制 $label'),
-                      duration: const Duration(seconds: 2),
-                    ),
+                  ErrorDisplay.showSuccess(
+                    context,
+                    '已复制 $label',
                   );
                 },
               ),

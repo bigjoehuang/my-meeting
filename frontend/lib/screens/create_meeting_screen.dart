@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/meeting_provider.dart';
 import '../providers/auth_provider.dart';
 import '../utils/error_display.dart';
+import '../widgets/confirm_dialog.dart';
 import 'meeting_screen.dart';
 
 /// 创建会议界面
@@ -52,22 +53,10 @@ class _CreateMeetingScreenState extends State<CreateMeetingScreen> {
     final existingMeeting = await meetingProvider.apiService.getUserActiveMeeting();
     if (existingMeeting != null && mounted && context.mounted) {
       // 显示确认对话框
-      final confirmed = await showDialog<bool>(
+      final confirmed = await ConfirmDialog.showLeaveCurrentMeeting(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('确认离开会议'),
-          content: Text('您当前正在会议"${existingMeeting.title}"中。\n\n创建新会议将离开当前会议，是否继续？'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('确认离开', style: TextStyle(color: Colors.red)),
-            ),
-          ],
-        ),
+        currentMeetingTitle: existingMeeting.title,
+        action: '创建新会议',
       );
 
       if (confirmed != true || !mounted || !context.mounted) {

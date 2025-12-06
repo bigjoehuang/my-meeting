@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/meeting_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/meeting.dart';
+import '../../utils/error_display.dart';
 
 /// 控制栏组件
 class ControlBar extends StatelessWidget {
@@ -49,22 +50,25 @@ class ControlBar extends StatelessWidget {
                   if (context.mounted) {
                     if (!success) {
                       // 被禁言时尝试开启麦克风被阻止
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('您已被主持人禁言，无法开启麦克风'),
-                          duration: Duration(seconds: 2),
-                          backgroundColor: Colors.orange,
-                        ),
+                      ErrorDisplay.showWarning(
+                        context,
+                        '您已被主持人禁言，无法开启麦克风',
                       );
                     } else {
                       // 成功切换
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(wasMuted ? '麦克风已开启' : '麦克风已禁用'),
+                      if (wasMuted) {
+                        ErrorDisplay.showSuccess(
+                          context,
+                          '麦克风已开启',
                           duration: const Duration(seconds: 1),
-                          backgroundColor: wasMuted ? Colors.green : Colors.orange,
-                        ),
-                      );
+                        );
+                      } else {
+                        ErrorDisplay.showWarning(
+                          context,
+                          '麦克风已禁用',
+                          duration: const Duration(seconds: 1),
+                        );
+                      }
                     }
                   }
                 },

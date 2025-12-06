@@ -9,6 +9,7 @@ import '../services/signaling/signaling_messages.dart';
 import '../services/network_service.dart';
 import '../models/message.dart';
 import '../utils/error_display.dart';
+import '../widgets/confirm_dialog.dart';
 import 'meeting/chat_area.dart';
 import 'meeting/participants_area.dart';
 import 'meeting/control_bar.dart';
@@ -125,21 +126,15 @@ class _MeetingScreenState extends State<MeetingScreen> {
         
         if (!isConnected) {
           // 网络断开时显示提示
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('网络连接已断开，正在尝试重连...'),
-              duration: Duration(seconds: 3),
-              backgroundColor: Colors.orange,
-            ),
+          ErrorDisplay.showWarning(
+            context,
+            '网络连接已断开，正在尝试重连...',
           );
         } else {
           // 网络恢复时显示提示
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('网络连接已恢复'),
-              duration: Duration(seconds: 2),
-              backgroundColor: Colors.green,
-            ),
+          ErrorDisplay.showSuccess(
+            context,
+            '网络连接已恢复',
           );
         }
       }
@@ -203,12 +198,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
       debugPrint('✅ 音频连接已恢复');
       
       if (mounted && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('音频连接已恢复'),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.green,
-          ),
+        ErrorDisplay.showSuccess(
+          context,
+          '音频连接已恢复',
         );
       }
     } catch (e) {
@@ -311,12 +303,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
               meetingProvider.checkMeetingStatus().then((isActive) {
                 if (!isActive && mounted) {
                   // 会议已结束，显示提示并退出
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('会议已结束，正在退出...'),
-                      duration: Duration(seconds: 2),
-                      backgroundColor: Colors.orange,
-                    ),
+                  ErrorDisplay.showWarning(
+                    context,
+                    '会议已结束，正在退出...',
                   );
                   Future.delayed(const Duration(seconds: 1), () async {
                     if (mounted) {
@@ -506,12 +495,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 if (!meetingProvider.isMuted) {
                   meetingProvider.forceMute().then((_) {
                     if (mounted && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('您已被主持人禁言，麦克风已自动关闭'),
-                          duration: Duration(seconds: 3),
-                          backgroundColor: Colors.orange,
-                        ),
+                      ErrorDisplay.showWarning(
+                        context,
+                        '您已被主持人禁言，麦克风已自动关闭',
                       );
                     }
                   });
@@ -519,12 +505,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
               } else if (userId == currentUserId && byHost && !isMuted) {
                 // 主持人解除禁言
                 if (mounted && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('主持人已解除您的禁言，您可以自由控制麦克风'),
-                      duration: Duration(seconds: 3),
-                      backgroundColor: Colors.green,
-                    ),
+                  ErrorDisplay.showSuccess(
+                    context,
+                    '主持人已解除您的禁言，您可以自由控制麦克风',
                   );
                 }
               }
@@ -587,12 +570,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
             
             // 如果是自己被转交为主持人，显示提示
             if (currentUserId == newHostUserId && mounted && context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('您已成为会议主持人'),
-                  duration: Duration(seconds: 3),
-                  backgroundColor: Colors.green,
-                ),
+              ErrorDisplay.showSuccess(
+                context,
+                '您已成为会议主持人',
               );
             }
           }
@@ -642,12 +622,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
           final isHost = widget.meeting.hostUserId == currentUserId;
           
           // 显示提示
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(isHost ? '会议已结束' : '会议已结束，正在退出...'),
-              duration: const Duration(seconds: 2),
-              backgroundColor: Colors.orange,
-            ),
+          ErrorDisplay.showWarning(
+            context,
+            isHost ? '会议已结束' : '会议已结束，正在退出...',
           );
           
           // 延迟退出，让用户看到提示
@@ -932,23 +909,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
 
   /// 结束会议（仅主持人）
   Future<void> _endMeeting() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('结束会议'),
-        content: const Text('确定要结束会议吗？结束后所有参与者将被移除。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('结束会议', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
+    final confirmed = await ConfirmDialog.showEndMeeting(context: context);
 
     if (confirmed == true && mounted && context.mounted) {
       final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
@@ -982,34 +943,15 @@ class _MeetingScreenState extends State<MeetingScreen> {
     // 如果是主持人，提示应该结束会议
     if (isHost) {
       if (mounted && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('主持人离开会议将结束会议，请使用"结束会议"按钮'),
-            duration: Duration(seconds: 3),
-            backgroundColor: Colors.orange,
-          ),
+        ErrorDisplay.showWarning(
+          context,
+          '主持人离开会议将结束会议，请使用"结束会议"按钮',
         );
       }
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('离开会议'),
-        content: const Text('确定要离开会议吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('离开'),
-          ),
-        ],
-      ),
-    );
+    final confirmed = await ConfirmDialog.showLeaveMeeting(context: context);
 
     if (confirmed == true) {
       final meetingProvider = Provider.of<MeetingProvider>(context, listen: false);
@@ -1152,6 +1094,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
                           meetingProvider: meetingProvider,
                         ),
                       ),
+                      
                       // 聊天区域
                       if (_showChat)
                         SizedBox(
@@ -1182,6 +1125,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ),
             ),
           ),
+          
           // 网络状态指示器
           if (!_isNetworkConnected)
             Positioned(

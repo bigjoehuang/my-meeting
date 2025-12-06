@@ -5,7 +5,9 @@ import '../../providers/auth_provider.dart';
 import '../../providers/meeting_provider.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/signal_strength_widget.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../screens/meeting/meeting_screen_utils.dart';
+import '../../utils/error_display.dart';
 
 /// 参与者列表区域组件
 class ParticipantsArea extends StatelessWidget {
@@ -181,15 +183,19 @@ class ParticipantsArea extends StatelessWidget {
                                               !participant.isMuted,
                                             );
                                             if (context.mounted) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(success
-                                                      ? (participant.isMuted ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话' : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}')
-                                                      : '操作失败'),
-                                                  duration: const Duration(seconds: 2),
-                                                  backgroundColor: success ? Colors.green : Colors.red,
-                                                ),
-                                              );
+                                              if (success) {
+                                                ErrorDisplay.showSuccess(
+                                                  context,
+                                                  participant.isMuted
+                                                      ? '已允许 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 说话'
+                                                      : '已禁言 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
+                                                );
+                                              } else {
+                                                ErrorDisplay.showSimpleError(
+                                                  context,
+                                                  '操作失败',
+                                                );
+                                              }
                                             }
                                           },
                                           tooltip: participant.isMuted ? '允许说话' : '禁言',
@@ -201,38 +207,26 @@ class ParticipantsArea extends StatelessWidget {
                                             color: Colors.blue,
                                           ),
                                           onPressed: () async {
-                                            final confirmed = await showDialog<bool>(
+                                            final confirmed = await ConfirmDialog.showTransferHost(
                                               context: context,
-                                              builder: (dialogContext) => AlertDialog(
-                                                title: const Text('转交主持人'),
-                                                content: Text('确定要将主持人身份转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 吗？\n\n转交后，您将失去主持人权限。'),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                                                    child: const Text('取消'),
-                                                  ),
-                                                  TextButton(
-                                                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                                                    style: TextButton.styleFrom(
-                                                      foregroundColor: Colors.blue,
-                                                    ),
-                                                    child: const Text('确认转交'),
-                                                  ),
-                                                ],
-                                              ),
+                                              participantName: participant.nickname.isNotEmpty
+                                                  ? participant.nickname
+                                                  : participant.username,
                                             );
                                             if (confirmed == true && context.mounted) {
                                               final success = await meetingProvider.transferHost(participant.userId);
                                               if (context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(success
-                                                        ? '主持人身份已转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}'
-                                                        : '转交失败'),
-                                                    duration: const Duration(seconds: 3),
-                                                    backgroundColor: success ? Colors.green : Colors.red,
-                                                  ),
-                                                );
+                                                if (success) {
+                                                  ErrorDisplay.showSuccess(
+                                                    context,
+                                                    '主持人身份已转交给 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
+                                                  );
+                                                } else {
+                                                  ErrorDisplay.showSimpleError(
+                                                    context,
+                                                    '转交失败',
+                                                  );
+                                                }
                                               }
                                             }
                                           },
@@ -245,39 +239,27 @@ class ParticipantsArea extends StatelessWidget {
                                             color: Colors.red,
                                           ),
                                           onPressed: () async {
-                                            final confirmed = await showDialog<bool>(
+                                            final confirmed = await ConfirmDialog.showRemoveParticipant(
                                               context: context,
-                                              builder: (dialogContext) => AlertDialog(
-                                                title: const Text('确认移除'),
-                                                content: Text('确定要移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username} 吗？'),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                                                    child: const Text('取消'),
-                                                  ),
-                                                  TextButton(
-                                                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                                                    style: TextButton.styleFrom(
-                                                      foregroundColor: Colors.red,
-                                                    ),
-                                                    child: const Text('移除'),
-                                                  ),
-                                                ],
-                                              ),
+                                              participantName: participant.nickname.isNotEmpty
+                                                  ? participant.nickname
+                                                  : participant.username,
                                             );
                                             
                                             if (confirmed == true && context.mounted) {
                                               final success = await meetingProvider.removeParticipant(participant.userId);
                                               if (context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(success
-                                                        ? '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}'
-                                                        : meetingProvider.error ?? '移除失败'),
-                                                    duration: const Duration(seconds: 2),
-                                                    backgroundColor: success ? Colors.green : Colors.red,
-                                                  ),
-                                                );
+                                                if (success) {
+                                                  ErrorDisplay.showSuccess(
+                                                    context,
+                                                    '已移除 ${participant.nickname.isNotEmpty ? participant.nickname : participant.username}',
+                                                  );
+                                                } else {
+                                                  ErrorDisplay.showSimpleError(
+                                                    context,
+                                                    meetingProvider.error ?? '移除失败',
+                                                  );
+                                                }
                                               }
                                             }
                                           },
