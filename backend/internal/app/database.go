@@ -38,8 +38,9 @@ func InitDatabase() (*Database, error) {
 		gormLoggerInstance := appLogger.NewGormLogger(gormLogger.Info)
 		gormDB.Logger = gormLoggerInstance.LogMode(gormLogger.Info)
 	} else {
-		// 禁用SQL日志
-		gormDB.Logger = nil
+		// 禁用SQL日志：使用 Silent 模式而不是 nil，避免 nil pointer dereference
+		gormLoggerInstance := appLogger.NewGormLogger(gormLogger.Silent)
+		gormDB.Logger = gormLoggerInstance.LogMode(gormLogger.Silent)
 	}
 
 	// Initialize repositories with GORM DB

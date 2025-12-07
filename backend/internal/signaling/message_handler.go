@@ -186,9 +186,11 @@ func (c *Client) handleOffer(message *Message) {
 			} else if track.Kind() == webrtc.RTPCodecTypeVideo {
 				trackKind = "video"
 			}
-			log.Printf("📥 [MessageHandler OnTrack] 收到轨道 - 用户ID: %s, Peer ID: %s, 轨道类型: %s, 轨道ID: %s, 流ID: %s", 
-				c.UserIDStr, c.peer.ID, trackKind, track.ID(), track.StreamID())
-			room.ForwardTrack(c.peer.ID, track, receiver)
+		log.Printf("📥 [MessageHandler OnTrack] 收到轨道 - 用户ID: %s, Peer ID: %s, 轨道类型: %s, 轨道ID: %s, 流ID: %s", 
+			c.UserIDStr, c.peer.ID, trackKind, track.ID(), track.StreamID())
+		log.Printf("🔔 [MessageHandler OnTrack] 准备调用 ForwardTrack - 用户ID: %s, Peer ID: %s", c.UserIDStr, c.peer.ID)
+		room.ForwardTrack(c.peer.ID, track, receiver)
+		log.Printf("✅ [MessageHandler OnTrack] ForwardTrack 调用完成 - 用户ID: %s, Peer ID: %s", c.UserIDStr, c.peer.ID)
 		})
 
 		// 设置 ICE candidate 回调

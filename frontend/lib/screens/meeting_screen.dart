@@ -186,8 +186,34 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
           Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
         }
       },
-      onMeetingEnded: () {
-        // 会议结束处理已在 SignalingMessageHandler 中完成
+      onMeetingEnded: () async {
+        // 会议已结束，显示提示并离开会议界面
+        if (!mounted) return;
+
+        // 显示提示信息
+        context.showInfo('会议已结束');
+
+        // 延迟退出，让用户看到提示
+        await Future.delayed(const Duration(seconds: 1));
+
+        if (!mounted) return;
+
+        // 清理会议状态
+        final meetingNotifier = ref.read(meetingNotifierProvider.notifier);
+        await meetingNotifier.leaveMeeting();
+
+        if (!mounted) return;
+
+        // 清理渲染器
+        await _localRenderer.dispose();
+        for (var renderer in _remoteRenderers) {
+          await renderer.dispose();
+        }
+
+        // 返回主界面
+        if (mounted) {
+          Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+        }
       },
       onConnectionChanged: (isConnected) {
         // 连接状态变化处理已在 ConnectionManager 中完成

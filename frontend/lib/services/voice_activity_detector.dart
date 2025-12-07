@@ -97,6 +97,8 @@ class VoiceActivityDetector {
       }
       
       if (audioLevel > _speakingThreshold) {
+        // 检测到说话，输出日志
+        debugPrint('🗣️ [语音检测] 检测到说话 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold');
         _updateSpeakingStatus(userId, true);
       } else {
         _updateSpeakingStatus(userId, false);

@@ -158,6 +158,9 @@ class SignalingMessageHandler {
     if (userId <= 0) return;
 
     if (message.type == SignalingMessageType.join) {
+      // 输出日志：其他人加入会议
+      debugPrint('👤 [会议事件] 收到用户加入通知 - 用户ID: $userId, 用户名: $username, 昵称: $nickname, 会议ID: $meetingId');
+      
       // 实时添加参与者到列表（不等待API调用）
       meetingNotifier.addParticipantFromWebSocket(
         userId: userId,
@@ -178,6 +181,9 @@ class SignalingMessageHandler {
       );
       onChatMessage?.call(systemMessage);
     } else {
+      // 输出日志：其他人离开会议
+      debugPrint('👋 [会议事件] 收到用户离开通知 - 用户ID: $userId, 用户名: $username, 昵称: $nickname, 会议ID: $meetingId');
+      
       // 实时从列表中移除参与者（不等待API调用）
       meetingNotifier.removeParticipantFromWebSocket(userId);
 
@@ -351,17 +357,8 @@ class SignalingMessageHandler {
 
   /// 处理会议结束消息
   void _handleMeetingEndedMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    // 通知回调，由调用方处理 UI 逻辑（显示提示、清理资源、导航）
     onMeetingEnded?.call();
-
-    // 显示提示（由调用方处理）
-
-    // 延迟退出，让用户看到提示
-    Future.delayed(const Duration(seconds: 1), () async {
-      // 清理会议状态
-      await meetingNotifier.leaveMeeting();
-
-      // 返回主页（由调用方处理）
-    });
   }
 
   /// 清理资源

@@ -108,6 +108,8 @@ class WebRTCService {
     _pendingCandidates.clear();
     
     // 创建 PeerConnection 配置，优化连接质量和性能
+    // 注意：对于纯音频连接，使用 'balanced' 策略而不是 'max-bundle'
+    // 'max-bundle' 策略期望有多个媒体流（音频+视频），纯音频时可能导致连接问题
     final configuration = {
       'iceServers': [
         {'urls': 'stun:stun.l.google.com:19302'},
@@ -118,7 +120,9 @@ class WebRTCService {
       'iceTransportPolicy': 'all', // 'all', 'relay'
       // 带宽配置（可选，单位：bps）
       // 音频通常需要 32-64 kbps
-      'bundlePolicy': 'max-bundle', // 捆绑策略：最大化捆绑
+      // 对于纯音频连接，使用 'balanced' 策略（兼容性更好）
+      // 如果将来需要支持视频，可以改为 'max-bundle'
+      'bundlePolicy': 'balanced', // 捆绑策略：平衡模式（支持纯音频连接）
       'rtcpMuxPolicy': 'require',   // 要求RTCP复用
     };
 

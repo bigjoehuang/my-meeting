@@ -534,6 +534,7 @@ class MeetingNotifier extends _$MeetingNotifier {
     // 检查是否已存在
     if (state.participants.any((p) => p.userId == userId)) {
       // 如果已存在，只更新用户名和昵称（保留其他状态）
+      debugPrint('🔄 [会议事件] 用户信息更新（已存在） - 用户ID: $userId, 用户名: $username, 昵称: $nickname');
       final index = state.participants.indexWhere((p) => p.userId == userId);
       if (index != -1 && !_isDisposed) {
         final existing = state.participants[index];
@@ -554,6 +555,10 @@ class MeetingNotifier extends _$MeetingNotifier {
 
     // 判断是否是主持人
     final isHost = state.currentMeeting?.hostUserId == userId;
+    
+    // 输出日志：新用户加入会议
+    debugPrint('✅ [会议事件] 新用户加入会议 - 用户ID: $userId, 用户名: $username, 昵称: $nickname, 角色: ${isHost ? "主持人" : "参与者"}');
+    debugPrint('📊 [会议事件] 当前参与者总数: ${state.participants.length + 1}');
     
     // 添加新参与者（使用当前时间作为加入时间，后续API调用会更新）
     final newParticipant = Participant(
@@ -589,6 +594,24 @@ class MeetingNotifier extends _$MeetingNotifier {
   /// 通过 WebSocket 消息移除参与者（实时更新）
   void removeParticipantFromWebSocket(int userId) {
     if (_isDisposed) return;
+    
+    // 查找要移除的参与者信息（用于日志）
+    final participant = state.participants.firstWhere(
+      (p) => p.userId == userId,
+      orElse: () => Participant(
+        userId: userId,
+        username: '',
+        nickname: '未知用户',
+        role: 'participant',
+        joinedAt: DateTime.now(),
+        isMuted: false,
+        isMutedByHost: false,
+      ),
+    );
+    
+    // 输出日志：用户离开会议
+    debugPrint('❌ [会议事件] 用户离开会议 - 用户ID: $userId, 用户名: ${participant.username}, 昵称: ${participant.nickname}');
+    debugPrint('📊 [会议事件] 当前参与者总数: ${state.participants.length - 1}');
     
     // 从语音检测器中移除对应的流
     _voiceDetector.removeParticipantStream(userId);
@@ -853,13 +876,25 @@ class MeetingNotifier extends _$MeetingNotifier {
         final previousSpeaker = state.currentSpeaker;
         state = state.copyWith(currentSpeaker: speakingUserId);
         
+        // 获取当前用户ID
+        final currentUserId = _getCurrentUserId();
+        final isCurrentUser = speakingUserId != null && speakingUserId == currentUserId;
+        
         if (speakingUserId != null) {
           if (previousSpeaker != speakingUserId) {
-            debugPrint('🗣️ [语音检测] 说话者状态更新 - 当前说话者: $speakingUserId${previousSpeaker != null ? ", 上一个说话者: $previousSpeaker" : ""}');
+            if (isCurrentUser) {
+              debugPrint('🗣️ [语音检测] ⭐ 当前用户正在说话 - 用户ID: $speakingUserId, 音频级别: ${_voiceDetector.getAudioLevel(speakingUserId).toStringAsFixed(4)}');
+            } else {
+              debugPrint('🗣️ [语音检测] 说话者状态更新 - 当前说话者: $speakingUserId${previousSpeaker != null ? ", 上一个说话者: $previousSpeaker" : ""}');
+            }
           }
         } else {
           if (previousSpeaker != null) {
-            debugPrint('🔇 [语音检测] 说话者状态更新 - 无说话者（上一个说话者: $previousSpeaker）');
+            if (previousSpeaker == currentUserId) {
+              debugPrint('🔇 [语音检测] ⭐ 当前用户停止说话 - 用户ID: $previousSpeaker');
+            } else {
+              debugPrint('🔇 [语音检测] 说话者状态更新 - 无说话者（上一个说话者: $previousSpeaker）');
+            }
           }
         }
       }
