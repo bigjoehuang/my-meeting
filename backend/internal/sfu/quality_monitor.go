@@ -88,14 +88,17 @@ func (qm *QualityMonitor) monitorLoop(interval time.Duration) {
 					callback(quality)
 				}
 
-				// Log quality metrics
-				log.Printf("Peer %s quality: loss=%.2f%%, rtt=%dms, jitter=%dms, bandwidth=%d bps",
-					qm.peerID,
-					quality.PacketLossRate*100,
-					quality.RTT,
-					quality.Jitter,
-					quality.AvailableBandwidth,
-				)
+				// 只在质量指标异常时记录日志，避免频繁打印
+				// 异常情况：丢包率 > 5% 或 RTT > 200ms 或 抖动 > 50ms
+				if quality.PacketLossRate > 0.05 || quality.RTT > 200 || quality.Jitter > 50 {
+					log.Printf("Peer %s quality degraded: loss=%.2f%%, rtt=%dms, jitter=%dms, bandwidth=%d bps",
+						qm.peerID,
+						quality.PacketLossRate*100,
+						quality.RTT,
+						quality.Jitter,
+						quality.AvailableBandwidth,
+					)
+				}
 			}
 		}
 	}

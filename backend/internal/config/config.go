@@ -29,12 +29,13 @@ type ServerConfig struct {
 
 // DatabaseConfig holds database configuration
 type DatabaseConfig struct {
-	Type     string `mapstructure:"type"` // "mysql" (only MySQL is supported)
-	Host     string `mapstructure:"host"`
-	Port     int    `mapstructure:"port"`
-	User     string `mapstructure:"user"`
-	Password string `mapstructure:"password"`
-	DBName   string `mapstructure:"dbname"`
+	Type        string `mapstructure:"type"`         // "mysql" (only MySQL is supported)
+	Host        string `mapstructure:"host"`
+	Port        int    `mapstructure:"port"`
+	User        string `mapstructure:"user"`
+	Password    string `mapstructure:"password"`
+	DBName      string `mapstructure:"dbname"`
+	EnableSQLLog bool  `mapstructure:"enable_sql_log"` // 是否启用SQL日志
 }
 
 // RedisConfig holds Redis configuration
@@ -233,6 +234,7 @@ func setDefaults() {
 	viper.SetDefault("database.user", "root")
 	viper.SetDefault("database.password", "root@local")
 	viper.SetDefault("database.dbname", "meeting")
+	viper.SetDefault("database.enable_sql_log", false) // 默认关闭SQL日志
 
 	// Redis defaults
 	viper.SetDefault("redis.addr", "localhost:6379")
@@ -312,6 +314,11 @@ func overrideWithEnv(config *Config) {
 	if dbname := os.Getenv("MEETING_DATABASE_DBNAME"); dbname != "" {
 		config.Database.DBName = dbname
 	}
+	if enableSQLLogStr := os.Getenv("MEETING_DATABASE_ENABLE_SQL_LOG"); enableSQLLogStr != "" {
+		if enableSQLLog, err := parseBool(enableSQLLogStr); err == nil {
+			config.Database.EnableSQLLog = enableSQLLog
+		}
+	}
 	// SSLMode已移除，仅支持MySQL
 
 	// Redis config
@@ -365,6 +372,18 @@ func parseInt(s string) (int, error) {
 	return result, err
 }
 
+// parseBool parses a string to bool, returns error if parsing fails
+func parseBool(s string) (bool, error) {
+	switch s {
+	case "true", "1", "yes", "on":
+		return true, nil
+	case "false", "0", "no", "off":
+		return false, nil
+	default:
+		return false, fmt.Errorf("invalid bool value: %s", s)
+	}
+}
+
 // getDefaultConfig returns default configuration
 func getDefaultConfig() *Config {
 	return &Config{
@@ -373,12 +392,13 @@ func getDefaultConfig() *Config {
 			Mode: "debug",
 		},
 		Database: DatabaseConfig{
-			Type:     "mysql", // Only MySQL is supported
-			Host:     "localhost",
-			Port:     3306, // MySQL default port
-			User:     "root",
-			Password: "root@local",
-			DBName:   "meeting",
+			Type:        "mysql", // Only MySQL is supported
+			Host:        "localhost",
+			Port:        3306, // MySQL default port
+			User:        "root",
+			Password:    "root@local",
+			DBName:      "meeting",
+			EnableSQLLog: false, // 默认关闭SQL日志
 		},
 		Redis: RedisConfig{
 			Addr:     "localhost:6379",

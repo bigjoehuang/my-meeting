@@ -62,7 +62,13 @@ func adjustBitrateBasedOnQuality(peer *sfu.Peer, quality *sfu.ConnectionQuality,
 	//     }
 	// }
 	
-	log.Printf("Recommended bitrate for peer %s: %d bps (current: %d bps, quality: loss=%.2f%%, rtt=%dms)", 
-		peer.ID, targetBitrate, audioConfig.Bitrate, quality.PacketLossRate*100, quality.RTT)
+	// 只在码率发生变化时记录日志，避免频繁打印
+	// 如果目标码率与当前码率相同，且质量指标正常，则不记录日志
+	if targetBitrate != audioConfig.Bitrate || 
+		quality.PacketLossRate > 0.01 || // 丢包率 > 1%
+		quality.RTT > 100 { // RTT > 100ms
+		log.Printf("Recommended bitrate for peer %s: %d bps (current: %d bps, quality: loss=%.2f%%, rtt=%dms)", 
+			peer.ID, targetBitrate, audioConfig.Bitrate, quality.PacketLossRate*100, quality.RTT)
+	}
 }
 

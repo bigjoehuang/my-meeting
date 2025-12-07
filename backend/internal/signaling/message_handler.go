@@ -178,8 +178,16 @@ func (c *Client) handleOffer(message *Message) {
 		// 设置媒体流接收回调
 		// 当客户端开始发送音频/视频流时，会触发此回调
 		// 回调会将媒体流转发给房间中的其他所有客户端
+		// 注意：这里会覆盖 room.AddPeer 中设置的回调，但两个回调都调用 ForwardTrack，所以功能一致
 		peer.SetOnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
-			log.Printf("Received track %s from peer %s", track.ID(), c.peer.ID)
+			trackKind := "unknown"
+			if track.Kind() == webrtc.RTPCodecTypeAudio {
+				trackKind = "audio"
+			} else if track.Kind() == webrtc.RTPCodecTypeVideo {
+				trackKind = "video"
+			}
+			log.Printf("📥 [MessageHandler OnTrack] 收到轨道 - 用户ID: %s, Peer ID: %s, 轨道类型: %s, 轨道ID: %s, 流ID: %s", 
+				c.UserIDStr, c.peer.ID, trackKind, track.ID(), track.StreamID())
 			room.ForwardTrack(c.peer.ID, track, receiver)
 		})
 

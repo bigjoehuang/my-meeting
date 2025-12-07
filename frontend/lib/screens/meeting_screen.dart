@@ -43,6 +43,7 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
   int? _currentSpeakerId;
   String _startTimeText = '';
   bool _isNetworkConnected = true; // 网络连接状态
+  bool _hasShownInvitationDialog = false; // 是否已显示邀请码对话框
 
   @override
   void initState() {
@@ -51,6 +52,45 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
     _setupListeners();
     _loadParticipants();
     _updateStartTimeText();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 在界面加载完成后，如果是主持人且有邀请码，自动显示邀请码对话框
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_hasShownInvitationDialog && mounted) {
+        _checkAndShowInvitationDialog();
+      }
+    });
+  }
+
+  /// 检查并显示邀请码对话框（仅主持人）
+  void _checkAndShowInvitationDialog() {
+    if (_hasShownInvitationDialog) return;
+
+    final meetingState = ref.read(meetingNotifierProvider);
+    final authState = ref.read(authNotifierProvider);
+    final currentUserId = authState.currentUser?.id;
+
+    // 检查是否是主持人
+    final isHost = currentUserId != null && widget.meeting.hostUserId == currentUserId;
+
+    // 如果是主持人且有邀请码，显示对话框
+    if (isHost && meetingState.currentInvitation != null) {
+      _hasShownInvitationDialog = true;
+      final meetingNotifier = ref.read(meetingNotifierProvider.notifier);
+      if (mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: true,
+          builder: (ctx) => MeetingInfoDialog(
+            meeting: widget.meeting,
+            meetingNotifier: meetingNotifier,
+          ),
+        );
+      }
+    }
   }
 
 

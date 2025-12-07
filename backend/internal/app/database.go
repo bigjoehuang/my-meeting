@@ -31,10 +31,16 @@ func InitDatabase() (*Database, error) {
 		return nil, err
 	}
 
-	// 配置 GORM logger 以显示 SQL 语句
-	// 使用 Info 级别显示所有 SQL 查询
-	gormLoggerInstance := appLogger.NewGormLogger(gormLogger.Info)
-	gormDB.Logger = gormLoggerInstance.LogMode(gormLogger.Info)
+	// 根据配置决定是否启用SQL日志
+	if dbConfig.EnableSQLLog {
+		// 配置 GORM logger 以显示 SQL 语句
+		// 使用 Info 级别显示所有 SQL 查询
+		gormLoggerInstance := appLogger.NewGormLogger(gormLogger.Info)
+		gormDB.Logger = gormLoggerInstance.LogMode(gormLogger.Info)
+	} else {
+		// 禁用SQL日志
+		gormDB.Logger = nil
+	}
 
 	// Initialize repositories with GORM DB
 	userRepo := repository.NewUserRepository(gormDB)

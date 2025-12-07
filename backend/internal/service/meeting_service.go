@@ -44,7 +44,7 @@ type MeetingService interface {
 	LeaveMeetingByUserIDWithReason(meetingID int64, userID int64, removedByHost bool) error
 	GetMeetingParticipants(meetingID int64) ([]*model.MeetingParticipant, error)
 	GetMeetingParticipantsWithUsers(meetingID int64) ([]*ParticipantInfo, error)
-	GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool, getMutedByHostStatus func(meetingUUID string, userID int64) bool) ([]*ParticipantInfo, error)
+	GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool, getMutedByHostStatus func(meetingUUID string, userID int64) bool, meetingUUID ...string) ([]*ParticipantInfo, error)
 	GetParticipantByID(id int64) (*model.MeetingParticipant, error)
 	TransferHost(meetingID int64, currentHostUserID int64, newHostUserID int64) error
 }
@@ -426,20 +426,26 @@ func (s *meetingService) GetMeetingParticipantsWithUsers(meetingID int64) ([]*Pa
 
 // GetMeetingParticipantsWithUsersAndMuteStatus retrieves all participants with user information and mute status
 // This method uses an optimized JOIN query to avoid N+1 query problem
-func (s *meetingService) GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool, getMutedByHostStatus func(meetingUUID string, userID int64) bool) ([]*ParticipantInfo, error) {
+// meetingUUID: 如果提供，则使用提供的 UUID，否则会查询数据库获取（避免重复查询）
+func (s *meetingService) GetMeetingParticipantsWithUsersAndMuteStatus(meetingID int64, getMuteStatus func(meetingUUID string, userID int64) bool, getMutedByHostStatus func(meetingUUID string, userID int64) bool, meetingUUID ...string) ([]*ParticipantInfo, error) {
 	// Use optimized JOIN query to get participants with user info in a single query
 	participantsWithUsers, err := s.meetingRepo.GetParticipantsWithUsers(meetingID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Get meeting to get meeting UUID (needed for mute status functions)
-	meeting, err := s.GetMeetingByID(meetingID)
-	if err != nil {
-		return nil, err
+	// 如果提供了 meetingUUID，直接使用；否则查询数据库获取
+	var meetingUUIDStr string
+	if len(meetingUUID) > 0 && meetingUUID[0] != "" {
+		meetingUUIDStr = meetingUUID[0]
+	} else {
+		// Get meeting to get meeting UUID (needed for mute status functions)
+		meeting, err := s.GetMeetingByID(meetingID)
+		if err != nil {
+			return nil, err
+		}
+		meetingUUIDStr = meeting.MeetingID
 	}
-
-	meetingUUID := meeting.MeetingID // MeetingID已经是string类型
 	result := make([]*ParticipantInfo, 0, len(participantsWithUsers))
 	
 	for _, p := range participantsWithUsers {
@@ -455,11 +461,11 @@ func (s *meetingService) GetMeetingParticipantsWithUsersAndMuteStatus(meetingID 
 		
 		// Get mute status if function provided
 		if getMuteStatus != nil {
-			info.IsMuted = getMuteStatus(meetingUUID, p.UserID)
+			info.IsMuted = getMuteStatus(meetingUUIDStr, p.UserID)
 		}
 		// Get muted by host status if function provided
 		if getMutedByHostStatus != nil {
-			info.IsMutedByHost = getMutedByHostStatus(meetingUUID, p.UserID)
+			info.IsMutedByHost = getMutedByHostStatus(meetingUUIDStr, p.UserID)
 		}
 		
 		result = append(result, info)

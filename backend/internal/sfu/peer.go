@@ -59,8 +59,26 @@ func NewPeer(id string, userID int64, meetingID string, config webrtc.Configurat
 	// OnTrack: 当接收到来自客户端的媒体流时触发
 	// 这个回调会在客户端开始发送音频/视频时被调用
 	pc.OnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+		// 记录所有轨道接收情况（包括音频和视频）
+		trackKind := "unknown"
+		if track.Kind() == webrtc.RTPCodecTypeAudio {
+			trackKind = "audio"
+			log.Printf("🎤 [Peer OnTrack] 收到音频轨道 - Peer ID: %s, 用户ID: %d, 轨道ID: %s, 流ID: %s", 
+				peer.ID, peer.UserID, track.ID(), track.StreamID())
+		} else if track.Kind() == webrtc.RTPCodecTypeVideo {
+			trackKind = "video"
+			log.Printf("📹 [Peer OnTrack] 收到视频轨道 - Peer ID: %s, 用户ID: %d, 轨道ID: %s, 流ID: %s", 
+				peer.ID, peer.UserID, track.ID(), track.StreamID())
+		}
+		
+		// 调用设置的回调函数
 		if peer.onTrack != nil {
+			log.Printf("✅ [Peer OnTrack] 调用回调函数 - Peer ID: %s, 用户ID: %d, 轨道类型: %s", 
+				peer.ID, peer.UserID, trackKind)
 			peer.onTrack(track, receiver)
+		} else {
+			log.Printf("⚠️  [Peer OnTrack] 警告：回调函数未设置 - Peer ID: %s, 用户ID: %d, 轨道类型: %s", 
+				peer.ID, peer.UserID, trackKind)
 		}
 	})
 

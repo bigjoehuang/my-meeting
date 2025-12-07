@@ -95,7 +95,10 @@ class _JoinMeetingScreenState extends ConsumerState<JoinMeetingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final meetingState = ref.watch(meetingNotifierProvider);
+    // 只监听 isLoading 状态，避免不必要的重建
+    final isLoading = ref.watch(
+      meetingNotifierProvider.select((state) => state.isLoading),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -130,37 +133,40 @@ class _JoinMeetingScreenState extends ConsumerState<JoinMeetingScreen> {
 
                   const SizedBox(height: 32),
 
-                  TextFormField(
-                    controller: _inviteCodeController,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: '邀请码',
-                      prefixIcon: Icon(Icons.vpn_key),
-                      border: OutlineInputBorder(),
-                      hintText: '请输入邀请码',
+                  // 使用 RepaintBoundary 隔离输入框，避免不必要的重绘
+                  RepaintBoundary(
+                    child: TextFormField(
+                      controller: _inviteCodeController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      decoration: const InputDecoration(
+                        labelText: '邀请码',
+                        prefixIcon: Icon(Icons.vpn_key),
+                        border: OutlineInputBorder(),
+                        hintText: '请输入邀请码',
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return '请输入邀请码';
+                        }
+                        if (!RegExp(r'^\d+$').hasMatch(value)) {
+                          return '邀请码只能包含数字';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return '请输入邀请码';
-                      }
-                      if (!RegExp(r'^\d+$').hasMatch(value)) {
-                        return '邀请码只能包含数字';
-                      }
-                      return null;
-                    },
                   ),
 
                   const SizedBox(height: 32),
 
                   ElevatedButton(
-                    onPressed: meetingState.isLoading ? null : _handleJoinMeeting,
+                    onPressed: isLoading ? null : _handleJoinMeeting,
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
-                    child: meetingState.isLoading
+                    child: isLoading
                         ? const SizedBox(
                             height: 20,
                             width: 20,

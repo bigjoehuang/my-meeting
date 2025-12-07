@@ -189,8 +189,12 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 立即拉取最新的在线用户列表
       await loadParticipants();
       
+      // 确保保留邀请码（createMeeting 已经创建了邀请码并保存到状态中）
       if (!_isDisposed) {
-        state = state.copyWith(isInMeeting: true);
+        state = state.copyWith(
+          isInMeeting: true,
+          // 保留已有的邀请码（createMeeting 已设置）
+        );
       }
       debugPrint('✅ [用户操作] 创建会议并自动加入成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}');
       return true;
@@ -637,7 +641,7 @@ class MeetingNotifier extends _$MeetingNotifier {
           _refreshTimer = null;
           return;
         }
-        debugPrint('🔄 [参与者列表] 定时刷新参与者列表（兜底机制）');
+        // debugPrint('🔄 [参与者列表] 定时刷新参与者列表（兜底机制）');
         loadParticipants();
       });
     }
@@ -880,6 +884,25 @@ class MeetingNotifier extends _$MeetingNotifier {
         // 确保已添加到语音检测器
         final peerConnection = _webrtcService.peerConnection;
         final audioTracks = stream.getAudioTracks();
+        
+        // 检查音频轨道状态并确保播放
+        for (var audioTrack in audioTracks) {
+          debugPrint('🔊 [音频播放] 检查远程音频轨道 - 用户ID: $userId, 流ID: ${stream.id}, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}');
+          
+          // 确保音频轨道已启用
+          if (!audioTrack.enabled) {
+            debugPrint('⚠️ [音频播放] 音频轨道未启用，尝试启用 - 用户ID: $userId, 轨道ID: ${audioTrack.id}');
+            audioTrack.enabled = true;
+          }
+          
+          // 检查播放状态
+          if (audioTrack.enabled && audioTrack.muted != true) {
+            debugPrint('✅ [音频播放] 音频应该正在播放中 - 用户ID: $userId, 流ID: ${stream.id}, 轨道ID: ${audioTrack.id}');
+          } else {
+            debugPrint('⚠️ [音频播放] 音频可能未播放 - 用户ID: $userId, 流ID: ${stream.id}, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}');
+          }
+        }
+        
         _voiceDetector.addParticipantStream(userId, stream, peerConnection: peerConnection);
         debugPrint('✅ [语音检测] 添加远程流到语音检测器 - 用户ID: $userId, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}');
       }
@@ -897,6 +920,25 @@ class MeetingNotifier extends _$MeetingNotifier {
           _webrtcService.setStreamUserId(stream.id, participant.userId);
           final peerConnection = _webrtcService.peerConnection;
           final audioTracks = stream.getAudioTracks();
+          
+          // 检查音频轨道状态并确保播放
+          for (var audioTrack in audioTracks) {
+            debugPrint('🔊 [音频播放] 检查新匹配的音频轨道 - 用户ID: ${participant.userId}, 昵称: ${participant.nickname}, 流ID: ${stream.id}, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}');
+            
+            // 确保音频轨道已启用
+            if (!audioTrack.enabled) {
+              debugPrint('⚠️ [音频播放] 音频轨道未启用，尝试启用 - 用户ID: ${participant.userId}, 轨道ID: ${audioTrack.id}');
+              audioTrack.enabled = true;
+            }
+            
+            // 检查播放状态
+            if (audioTrack.enabled && audioTrack.muted != true) {
+              debugPrint('✅ [音频播放] 音频应该正在播放中 - 用户ID: ${participant.userId}, 昵称: ${participant.nickname}, 流ID: ${stream.id}, 轨道ID: ${audioTrack.id}');
+            } else {
+              debugPrint('⚠️ [音频播放] 音频可能未播放 - 用户ID: ${participant.userId}, 昵称: ${participant.nickname}, 流ID: ${stream.id}, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}');
+            }
+          }
+          
           _voiceDetector.addParticipantStream(participant.userId, stream, peerConnection: peerConnection);
           matchedUserIds.add(participant.userId);
           matchedStreamIds.add(stream.id);

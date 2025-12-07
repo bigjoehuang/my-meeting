@@ -3,6 +3,7 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"meeting-app/internal/config"
 	"meeting-app/internal/errors"
 	"meeting-app/internal/middleware"
+	"meeting-app/internal/model"
 	"meeting-app/internal/service"
 	"meeting-app/internal/signaling"
 )
@@ -144,6 +146,7 @@ func (h *MeetingHandler) CreateInvitation(c *gin.Context) {
 
 // JoinMeeting adds user to a meeting using invitation code
 // Now only requires invite code, no meeting ID needed
+// In dev environment, meeting ID can be used directly as invite code for testing
 func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 	if !requireAuth(c) {
 		return
@@ -159,22 +162,60 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 		return
 	}
 
-	// Validate invitation and get meeting ID from it
-	invitation, err := h.meetingService.ValidateInvitation(req.InviteCode)
-	if err != nil {
-		middleware.ErrorResponse(c, err)
-		return
+	var meetingID int64
+	var meeting *model.Meeting
+	var err error
+
+	// 在 dev 环境下，如果邀请码是纯数字，尝试将其作为会议 ID 使用
+	// 获取环境变量（MEETING_ENV 或 APP_ENV，默认为 "dev"）
+	env := os.Getenv("MEETING_ENV")
+	if env == "" {
+		env = os.Getenv("APP_ENV")
+	}
+	if env == "" {
+		env = "dev" // 默认开发环境
+	}
+	if env == "dev" {
+		// 尝试将邀请码解析为会议 ID
+		if parsedID, parseErr := strconv.ParseInt(req.InviteCode, 10, 64); parseErr == nil {
+			// 验证会议是否存在且活跃
+			if testMeeting, testErr := h.meetingService.GetMeetingByID(parsedID); testErr == nil && testMeeting != nil && testMeeting.IsActive {
+				// 在 dev 环境下，直接使用会议 ID
+				meetingID = parsedID
+				meeting = testMeeting
+			}
+		}
 	}
 
-	// Get meeting information
-	meeting, err := h.meetingService.GetMeetingByID(invitation.MeetingID)
-	if err != nil {
-		middleware.ErrorResponse(c, err)
-		return
+	// 如果不是 dev 环境，或者 dev 环境下解析失败，则按正常流程验证邀请码
+	if meeting == nil {
+		// Validate invitation and get meeting ID from it
+		invitation, err := h.meetingService.ValidateInvitation(req.InviteCode)
+		if err != nil {
+			middleware.ErrorResponse(c, err)
+			return
+		}
+
+		// Get meeting information
+		meeting, err = h.meetingService.GetMeetingByID(invitation.MeetingID)
+		if err != nil {
+			middleware.ErrorResponse(c, err)
+			return
+		}
+		meetingID = invitation.MeetingID
+
+		// Increment invitation usage count (only for real invitations, not dev mode)
+		if err := h.meetingService.IncrementInviteUsage(req.InviteCode); err != nil {
+			// Log error but don't fail the join operation
+			// The usage count increment is not critical for joining
+		}
+	} else {
+		// Dev mode: using meeting ID directly, skip invitation validation
+		meetingID = meeting.ID
 	}
 
 	// Join the meeting
-	participant, err := h.meetingService.JoinMeeting(invitation.MeetingID, userID, "participant")
+	participant, err := h.meetingService.JoinMeeting(meetingID, userID, "participant")
 	if err != nil {
 		middleware.ErrorResponse(c, err)
 		return
@@ -186,7 +227,7 @@ func (h *MeetingHandler) JoinMeeting(c *gin.Context) {
 		// Send system message: user joined
 		username := getUserDisplayName(user)
 		// Save system message to database
-		_, _ = h.chatService.SendMessage(invitation.MeetingID, 0, "system", fmt.Sprintf("%s 加入了会议", username))
+		_, _ = h.chatService.SendMessage(meetingID, 0, "system", fmt.Sprintf("%s 加入了会议", username))
 
 		// Broadcast system message via WebSocket
 		if h.signalingHub != nil {
@@ -288,6 +329,7 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 	meetingUUID := meeting.MeetingID
 
 	// Get participants with mute status from signaling hub
+	// 传递 meetingUUID 避免 service 层重复查询
 	participants, err := h.meetingService.GetMeetingParticipantsWithUsersAndMuteStatus(
 		id,
 		func(_ string, userID int64) bool {
@@ -296,6 +338,7 @@ func (h *MeetingHandler) GetMeetingParticipants(c *gin.Context) {
 		func(_ string, userID int64) bool {
 			return h.signalingHub.GetClientMutedByHostStatus(meetingUUID, userID)
 		},
+		meetingUUID, // 传递 meetingUUID，避免重复查询
 	)
 	if err != nil {
 		middleware.ErrorResponse(c, err)

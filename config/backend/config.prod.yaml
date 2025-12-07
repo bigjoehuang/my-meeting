@@ -13,6 +13,7 @@ database:
   user: ${MEETING_DATABASE_USER} # 必须通过环境变量设置
   password: ${MEETING_DATABASE_PASSWORD} # 必须通过环境变量设置
   dbname: ${MEETING_DATABASE_DBNAME:-meeting}
+  enable_sql_log: false # 生产环境默认关闭SQL日志，避免性能影响
 
 redis:
   addr: ${MEETING_REDIS_ADDR} # 必须通过环境变量设置

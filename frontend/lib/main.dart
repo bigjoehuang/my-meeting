@@ -47,10 +47,25 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     super.initState();
     // 注册生命周期观察者
     WidgetsBinding.instance.addObserver(this);
-    // 初始化应用生命周期处理器（监听 Ctrl+C 等信号）
+    
+    // 异步初始化（不阻塞 UI）
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      AppLifecycleHandler.initialize(ref);
+      _initializeApp();
     });
+  }
+
+  /// 初始化应用（异步执行，不阻塞 UI）
+  Future<void> _initializeApp() async {
+    // 初始化认证服务
+    try {
+      await ref.read(authNotifierProvider.notifier).initialize();
+    } catch (e) {
+      // 初始化失败时的错误处理（不影响应用启动）
+      debugPrint('认证初始化失败: $e');
+    }
+    
+    // 初始化应用生命周期处理器（监听 Ctrl+C 等信号）
+    AppLifecycleHandler.initialize(ref);
   }
 
   @override
@@ -73,13 +88,8 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    // 初始化认证状态（只在首次构建时）
+    // 根据认证状态显示相应页面
     final authState = ref.watch(authNotifierProvider);
-    
-    // 异步初始化 AuthService（不阻塞 UI）
-    ref.read(authNotifierProvider.notifier).initialize().catchError((e) {
-      // 初始化失败时的错误处理
-    });
 
     return MaterialApp(
       title: '会议应用',

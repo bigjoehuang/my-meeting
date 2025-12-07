@@ -44,19 +44,19 @@ type Client struct {
 	peer *sfu.Peer
 
 	// Media state (real-time, not persisted)
-	IsMuted       bool // 麦克风状态
-	IsVideoOn    bool // 视频状态
-	IsMutedByHost bool // 是否被主持人禁言
+	IsMuted         bool // 麦克风状态
+	IsVideoOn       bool // 视频状态
+	IsMutedByHost   bool // 是否被主持人禁言
 	IsSharingScreen bool // 屏幕共享状态
 }
 
 // Message represents a signaling message
 type Message struct {
-	Type     string                 `json:"type"`
-	From     string                 `json:"from"`
-	To       string                 `json:"to,omitempty"`
-	MeetingID string                `json:"meeting_id,omitempty"`
-	Data     map[string]interface{} `json:"data"`
+	Type      string                 `json:"type"`
+	From      string                 `json:"from"`
+	To        string                 `json:"to,omitempty"`
+	MeetingID string                 `json:"meeting_id,omitempty"`
+	Data      map[string]interface{} `json:"data"`
 }
 
 // readPump pumps messages from the websocket connection to the hub
@@ -153,12 +153,12 @@ func (c *Client) sendSignalStrengthToHost(signalStrength int) {
 	if err != nil || meeting == nil {
 		return
 	}
-	
+
 	// 如果当前用户就是主持人，不需要发送（主持人会收到自己的信号强度）
 	if meeting.HostUserID == c.UserID {
 		return
 	}
-	
+
 	// 找到主持人客户端
 	clients := c.hub.GetMeetingClients(c.MeetingID)
 	for _, client := range clients {
@@ -170,15 +170,15 @@ func (c *Client) sendSignalStrengthToHost(signalStrength int) {
 				To:        client.UserIDStr,
 				MeetingID: c.MeetingID,
 				Data: map[string]interface{}{
-					"user_id":        c.UserIDStr,
+					"user_id":         c.UserIDStr,
 					"signal_strength": signalStrength,
 				},
 			}
-			log.Printf("📶 [信号强度] 发送用户 %s 的信号强度 %d 给主持人 %s",
-				c.UserIDStr, signalStrength, client.UserIDStr)
+			// log.Printf("📶 [信号强度] 发送用户 %s 的信号强度 %d 给主持人 %s",
+			// c.UserIDStr, signalStrength, client.UserIDStr)
+
 			client.SendMessage(signalMsg)
 			break
 		}
 	}
 }
-

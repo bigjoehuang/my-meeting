@@ -12,6 +12,7 @@ database:
   user: ${MEETING_DATABASE_USER:-root}
   password: ${MEETING_DATABASE_PASSWORD} # 必须通过环境变量设置
   dbname: ${MEETING_DATABASE_DBNAME:-meeting_staging}
+  enable_sql_log: false # 预发布环境默认关闭SQL日志
 
 redis:
   addr: ${MEETING_REDIS_ADDR:-staging-redis.example.com:6379}

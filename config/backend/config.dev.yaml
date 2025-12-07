@@ -13,6 +13,7 @@ database:
   user: root
   password: root@local
   dbname: meeting
+  enable_sql_log: false # 开发环境默认启用SQL日志，便于调试
 
 redis:
   addr: localhost:6379

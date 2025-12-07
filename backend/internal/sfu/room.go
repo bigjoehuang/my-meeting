@@ -1,8 +1,11 @@
 package sfu
 
 import (
+	"fmt"
 	"log"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/pion/webrtc/v3"
 	"meeting-app/internal/config"
@@ -98,11 +101,21 @@ func (r *Room) AddPeer(peer *Peer) {
 	// 设置媒体流接收回调
 	// 当这个 Peer 接收到来自客户端的媒体流（音频/视频）时，会触发此回调
 	// 回调会将媒体流转发给房间中的其他所有 Peer
+	// 注意：如果 message_handler.go 中也设置了回调，这里的回调会被覆盖
+	// 但两个回调都调用 ForwardTrack，所以功能一致
 	peer.SetOnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+		trackKind := "unknown"
+		if track.Kind() == webrtc.RTPCodecTypeAudio {
+			trackKind = "audio"
+		} else if track.Kind() == webrtc.RTPCodecTypeVideo {
+			trackKind = "video"
+		}
+		log.Printf("📥 [Room AddPeer OnTrack] 收到轨道 - 用户ID: %d, Peer ID: %s, 轨道类型: %s, 轨道ID: %s", 
+			peer.UserID, peer.ID, trackKind, track.ID())
 		r.ForwardTrack(peer.ID, track, receiver)
 	})
 	
-	log.Printf("Peer %s added to room %s (total: %d)", peer.ID, r.ID, len(r.Peers))
+	log.Printf("✅ [Room] Peer %s (用户ID: %d) 已添加到房间 %s (总Peer数: %d)", peer.ID, peer.UserID, r.ID, len(r.Peers))
 }
 
 // RemovePeer removes a peer from the room
@@ -167,10 +180,20 @@ func (r *Room) GetRecorder() *recording.Recorder {
 //   - track: 接收到的媒体流轨道（音频或视频）
 //   - receiver: RTP 接收器
 func (r *Room) ForwardTrack(sourcePeerID string, track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+	// 获取源Peer的用户ID
+	r.mu.RLock()
+	sourcePeer, hasSourcePeer := r.Peers[sourcePeerID]
+	sourceUserID := int64(0)
+	if hasSourcePeer {
+		sourceUserID = sourcePeer.UserID
+	}
+	r.mu.RUnlock()
+	
 	// Determine track type for logging
 	trackType := "video"
 	if track.Kind() == webrtc.RTPCodecTypeAudio {
 		trackType = "audio"
+		log.Printf("🎤 [音频转发] 收到音频轨道 - 源用户ID: %d, 源Peer: %s, 轨道ID: %s, 流ID: %s", sourceUserID, sourcePeerID, track.ID(), track.StreamID())
 	}
 	// Check if it's a screen share track (usually has "screen" in stream ID or track ID)
 	isScreenShare := false
@@ -216,50 +239,112 @@ func (r *Room) ForwardTrack(sourcePeerID string, track *webrtc.TrackRemote, rece
 	
 	// 为每个目标 Peer 创建本地轨道并转发媒体流
 	for _, peer := range peersToForward {
+		if track.Kind() == webrtc.RTPCodecTypeAudio {
+			log.Printf("🎤 [音频转发] 开始为Peer创建音频轨道 - 源用户ID: %d, 目标用户ID: %d, 源Peer: %s, 目标Peer: %s, 轨道ID: %s", sourceUserID, peer.UserID, sourcePeerID, peer.ID, track.ID())
+		}
+		
 		// 创建本地轨道，用于转发媒体流
 		// 本地轨道会添加到目标 Peer 的连接中，客户端会收到这个轨道
+		codec := track.Codec()
+		if track.Kind() == webrtc.RTPCodecTypeAudio {
+			log.Printf("🎤 [音频转发] 创建本地轨道 - 源用户ID: %d, 目标用户ID: %d, 编解码器: %s, MimeType: %s, 轨道ID: %s", sourceUserID, peer.UserID, codec.MimeType, codec.MimeType, track.ID())
+		}
+		
 		localTrack, err := webrtc.NewTrackLocalStaticRTP(
-			track.Codec().RTPCodecCapability, // 使用相同的编解码器
-			track.ID(),                        // 使用相同的轨道 ID
-			track.StreamID(),                  // 使用相同的流 ID
+			codec.RTPCodecCapability, // 使用相同的编解码器
+			track.ID(),               // 使用相同的轨道 ID
+			track.StreamID(),         // 使用相同的流 ID
 		)
 		if err != nil {
-			log.Printf("Error creating local track for peer %s: %v", peer.ID, err)
+			log.Printf("❌ [音频转发] 创建本地轨道失败 - 源用户ID: %d, 目标用户ID: %d, 目标Peer: %s, 错误: %v", sourceUserID, peer.UserID, peer.ID, err)
 			continue
 		}
+		
+		// 验证本地轨道的类型
+		if track.Kind() == webrtc.RTPCodecTypeAudio {
+			log.Printf("🎤 [音频转发] 本地轨道创建成功 - 源用户ID: %d, 目标用户ID: %d, 目标Peer: %s, 轨道ID: %s, 编解码器: %s", sourceUserID, peer.UserID, peer.ID, localTrack.ID(), codec.MimeType)
+		}
+		
 		
 		// 将本地轨道添加到目标 Peer 的连接中
 		// 这样目标客户端就能接收到这个媒体流
 		sender, err := peer.AddTrack(localTrack)
 		if err != nil {
-			log.Printf("Error adding track to peer %s: %v", peer.ID, err)
+			log.Printf("❌ [音频转发] 添加轨道到Peer失败 - 源用户ID: %d, 目标用户ID: %d, 目标Peer: %s, 错误: %v", sourceUserID, peer.UserID, peer.ID, err)
 			continue
+		}
+		
+		if track.Kind() == webrtc.RTPCodecTypeAudio {
+			log.Printf("✅ [音频转发] 音频轨道已添加到Peer - 源用户ID: %d, 目标用户ID: %d, 目标Peer: %s, 发送者ID: %s", sourceUserID, peer.UserID, peer.ID, sender.Track().ID())
 		}
 		
 		// 在单独的 goroutine 中转发 RTP 数据包
 		// 这样可以并发处理多个转发任务，不会阻塞
 		go func(peer *Peer, localTrack *webrtc.TrackLocalStaticRTP, sender *webrtc.RTPSender) {
+			if track.Kind() == webrtc.RTPCodecTypeAudio {
+				log.Printf("🎤 [音频转发] 开始读取音频数据包 - 源用户ID: %d, 目标用户ID: %d, 目标Peer: %s, 轨道ID: %s", sourceUserID, peer.UserID, peer.ID, track.ID())
+			}
+			
 			buf := make([]byte, 1500) // RTP 数据包缓冲区（最大 1500 字节）
+			packetCount := 0
+			lastLogTime := time.Now()
+			
 			for {
 				// 从源轨道读取 RTP 数据包
 				n, _, err := track.Read(buf)
 				if err != nil {
-					log.Printf("Error reading track from peer %s: %v", sourcePeerID, err)
+					if track.Kind() == webrtc.RTPCodecTypeAudio {
+						log.Printf("❌ [音频转发] 读取音频数据包失败 - 源用户ID: %d, 目标用户ID: %d, 源Peer: %s, 目标Peer: %s, 错误: %v, 已转发数据包数: %d", sourceUserID, peer.UserID, sourcePeerID, peer.ID, err, packetCount)
+					} else {
+						log.Printf("Error reading track from peer %s: %v", sourcePeerID, err)
+					}
 					break
 				}
 				
 				// 将 RTP 数据包写入目标 Peer 的本地轨道
 				// 这样数据包就会被发送到目标客户端
 				if _, err := localTrack.Write(buf[:n]); err != nil {
-					log.Printf("Error writing to local track for peer %s: %v", peer.ID, err)
+					if track.Kind() == webrtc.RTPCodecTypeAudio {
+						log.Printf("❌ [音频转发] 写入音频数据包失败 - 源用户ID: %d, 目标用户ID: %d, 源Peer: %s, 目标Peer: %s, 错误: %v, 已转发数据包数: %d", sourceUserID, peer.UserID, sourcePeerID, peer.ID, err, packetCount)
+					} else {
+						log.Printf("Error writing to local track for peer %s: %v", peer.ID, err)
+					}
 					break
 				}
+				
+				packetCount++
+				
+				// 每 5 秒输出一次统计信息（避免日志过多）
+				now := time.Now()
+				if now.Sub(lastLogTime) >= 5*time.Second {
+					if track.Kind() == webrtc.RTPCodecTypeAudio {
+						log.Printf("📊 [音频转发] 数据包转发统计 - 源用户ID: %d, 目标用户ID: %d, 目标Peer: %s, 已转发数据包数: %d, 数据包大小: %d 字节", sourceUserID, peer.UserID, peer.ID, packetCount, n)
+					}
+					lastLogTime = now
+				}
 			}
-			log.Printf("Stopped forwarding track to peer %s", peer.ID)
+			
+			if track.Kind() == webrtc.RTPCodecTypeAudio {
+				log.Printf("🛑 [音频转发] 停止转发音频轨道 - 源用户ID: %d, 目标用户ID: %d, 源Peer: %s, 目标Peer: %s, 总转发数据包数: %d", sourceUserID, peer.UserID, sourcePeerID, peer.ID, packetCount)
+			} else {
+				log.Printf("Stopped forwarding track to peer %s", peer.ID)
+			}
 		}(peer, localTrack, sender)
 	}
 	
-	log.Printf("Started forwarding track from peer %s to %d peers", sourcePeerID, len(peersToForward))
+	if track.Kind() == webrtc.RTPCodecTypeAudio {
+		// 记录房间中所有Peer的信息，用于诊断
+		r.mu.RLock()
+		allPeerInfo := make([]string, 0, len(r.Peers))
+		for peerID, p := range r.Peers {
+			allPeerInfo = append(allPeerInfo, fmt.Sprintf("Peer %s (用户ID: %d)", peerID, p.UserID))
+		}
+		r.mu.RUnlock()
+		log.Printf("✅ [音频转发] 开始转发音频轨道 - 源用户ID: %d, 源Peer: %s, 目标Peer数量: %d, 房间中所有Peer: [%s]", 
+			sourceUserID, sourcePeerID, len(peersToForward), strings.Join(allPeerInfo, ", "))
+	} else {
+		log.Printf("Started forwarding track from peer %s to %d peers", sourcePeerID, len(peersToForward))
+	}
 }
 
 // Close closes the room and all peer connections

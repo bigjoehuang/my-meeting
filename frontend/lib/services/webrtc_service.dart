@@ -141,6 +141,13 @@ class WebRTCService {
         final stream = event.streams[0];
         final track = event.track;
         
+        // 获取流对应的用户ID
+        final userId = _streamToUserIdMap[stream.id];
+        final userIdStr = userId != null ? '用户ID: $userId' : '用户ID: 未知';
+        
+        // 首先记录收到的所有轨道类型（用于调试）
+        AppLogger.audio('📥 [音频接收] 收到远程轨道 - $userIdStr, 轨道类型: ${track.kind}, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}', tag: '音频播放');
+        
         // 检查流是否已经存在，避免重复添加
         if (!_remoteStreams.contains(stream)) {
           _remoteStreams.add(stream);
@@ -149,21 +156,110 @@ class WebRTCService {
           final audioTracks = stream.getAudioTracks();
           final videoTracks = stream.getVideoTracks();
           
+          AppLogger.audio('📥 [音频接收] 流信息 - $userIdStr, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
+          
           if (track.kind == 'audio') {
-            debugPrint('📥 [音频接收] 收到远程音频流 - 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 音频轨道数: ${audioTracks.length}');
+            AppLogger.audio('📥 [音频接收] 收到远程音频流 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 静音: ${track.muted}, 音频轨道数: ${audioTracks.length}', tag: '音频播放');
+            
+            // 详细检查每个音频轨道
+            for (var audioTrack in audioTracks) {
+              AppLogger.audio('📥 [音频接收] 音频轨道详情 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+              
+              // 确保音频轨道已启用
+              if (!audioTrack.enabled) {
+                AppLogger.warning('⚠️ [音频播放] 音频轨道未启用，尝试启用 - $userIdStr, 轨道ID: ${audioTrack.id}', tag: '音频播放');
+                audioTrack.enabled = true;
+              }
+              
+              // 检查轨道状态
+              if (audioTrack.muted == true) {
+                AppLogger.warning('⚠️ [音频播放] 音频轨道被静音 - $userIdStr, 轨道ID: ${audioTrack.id}', tag: '音频播放');
+              }
+              
+              // 检查播放条件
+              if (audioTrack.enabled && audioTrack.muted != true) {
+                AppLogger.success('✅ [音频播放] 音频轨道已就绪，应该正在播放 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}', tag: '音频播放');
+              }
+            }
+            
+            // 延迟检查播放状态
+            Future.delayed(const Duration(milliseconds: 500), () {
+              for (var audioTrack in audioTracks) {
+                AppLogger.audio('🔊 [音频播放] 播放状态检查 - $userIdStr, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+                
+                if (audioTrack.enabled && audioTrack.muted != true) {
+                  AppLogger.success('✅ [音频播放] 音频应该正在播放中 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}', tag: '音频播放');
+                } else {
+                  AppLogger.warning('⚠️ [音频播放] 音频可能未播放 - $userIdStr, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+                }
+              }
+            });
           } else if (track.kind == 'video') {
-            debugPrint('📥 [视频接收] 收到远程视频流 - 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 视频轨道数: ${videoTracks.length}');
+            AppLogger.audio('📥 [视频接收] 收到远程视频流 - 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
           } else {
-            debugPrint('📥 [媒体接收] 收到远程媒体流 - 流ID: ${stream.id}, 轨道类型: ${track.kind}, 轨道ID: ${track.id}');
+            AppLogger.audio('📥 [媒体接收] 收到远程媒体流 - 流ID: ${stream.id}, 轨道类型: ${track.kind}, 轨道ID: ${track.id}', tag: '音频播放');
+          }
+          
+          // 检查流中的音频轨道（用于处理音频播放）
+          // 注意：在SFU架构中，音频和视频可能在不同的流中，这是正常的
+          if (audioTracks.isNotEmpty) {
+            AppLogger.audio('📥 [音频接收] 流中包含 ${audioTracks.length} 个音频轨道，开始检查 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+            for (var audioTrack in audioTracks) {
+              AppLogger.audio('📥 [音频接收] 流中的音频轨道 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+              
+              // 确保音频轨道已启用
+              if (!audioTrack.enabled) {
+                AppLogger.warning('⚠️ [音频播放] 音频轨道未启用，尝试启用 - $userIdStr, 轨道ID: ${audioTrack.id}', tag: '音频播放');
+                audioTrack.enabled = true;
+              }
+              
+              // 检查播放条件
+              if (audioTrack.enabled && audioTrack.muted != true) {
+                AppLogger.success('✅ [音频播放] 音频轨道已就绪，应该正在播放 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}', tag: '音频播放');
+              } else {
+                AppLogger.warning('⚠️ [音频播放] 音频轨道可能未播放 - $userIdStr, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+              }
+            }
+            
+            // 延迟检查播放状态
+            Future.delayed(const Duration(milliseconds: 1000), () {
+              AppLogger.audio('🔊 [音频播放] 延迟检查播放状态 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+              for (var audioTrack in audioTracks) {
+                AppLogger.audio('🔊 [音频播放] 播放状态检查 - $userIdStr, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+                
+                if (audioTrack.enabled && audioTrack.muted != true) {
+                  AppLogger.success('✅ [音频播放] 音频应该正在播放中 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}', tag: '音频播放');
+                } else {
+                  AppLogger.warning('⚠️ [音频播放] 音频可能未播放 - $userIdStr, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+                }
+              }
+            });
+          } else {
+            // 只有在收到音频轨道但流中没有音频轨道时才输出警告
+            // 如果收到的是视频轨道，流中没有音频轨道是正常的（视频流可能只包含视频）
+            if (track.kind == 'audio') {
+              AppLogger.warning('⚠️ [音频播放] 收到音频轨道但流中没有音频轨道 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}', tag: '音频播放');
+            } else {
+              // 视频流中没有音频轨道是正常的，只记录调试信息
+              AppLogger.audio('ℹ️ [音频播放] 视频流中没有音频轨道（正常情况） - $userIdStr, 流ID: ${stream.id}, 轨道类型: ${track.kind}', tag: '音频播放');
+            }
           }
           
           // 延迟通知，避免频繁触发
           Future.delayed(const Duration(milliseconds: 100), () {
             _remoteStreamController.add(List.from(_remoteStreams));
-            debugPrint('📥 [音频接收] 远程流已添加到列表 - 流ID: ${stream.id}, 当前远程流总数: ${_remoteStreams.length}');
+            AppLogger.audio('📥 [音频接收] 远程流已添加到列表 - $userIdStr, 流ID: ${stream.id}, 当前远程流总数: ${_remoteStreams.length}', tag: '音频播放');
           });
         } else {
-          debugPrint('📥 [音频接收] 远程流已存在，跳过添加 - 流ID: ${stream.id}');
+          AppLogger.audio('📥 [音频接收] 远程流已存在，跳过添加 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+          
+          // 即使流已存在，也检查音频轨道状态
+          if (track.kind == 'audio') {
+            final audioTracks = stream.getAudioTracks();
+            for (var audioTrack in audioTracks) {
+              AppLogger.audio('📥 [音频接收] 已存在流的音频轨道状态 - $userIdStr, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+            }
+          }
         }
       }
     };
