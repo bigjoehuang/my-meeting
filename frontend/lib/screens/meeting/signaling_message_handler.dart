@@ -248,7 +248,7 @@ class SignalingMessageHandler {
     final userIdStr = message.data['user_id'] as String?;
     final signalStrength = message.data['signal_strength'] as int?;
 
-    debugPrint('📶 [信号强度] 收到信号强度消息: user_id=$userIdStr, signal_strength=$signalStrength');
+    // debugPrint('📶 [信号强度] 收到信号强度消息: user_id=$userIdStr, signal_strength=$signalStrength');
 
     if (userIdStr == null || signalStrength == null) {
       debugPrint('⚠️ [信号强度] 消息数据不完整，跳过处理');
@@ -261,7 +261,7 @@ class SignalingMessageHandler {
       return;
     }
 
-    debugPrint('✅ [信号强度] 更新用户 $userId 的信号强度为 $signalStrength');
+    // debugPrint('✅ [信号强度] 更新用户 $userId 的信号强度为 $signalStrength');
     meetingNotifier.updateParticipantSignalStrength(userId, signalStrength);
     onSignalStrengthChanged?.call(userId, signalStrength);
   }

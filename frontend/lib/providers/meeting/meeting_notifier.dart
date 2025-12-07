@@ -508,7 +508,7 @@ class MeetingNotifier extends _$MeetingNotifier {
     final index = state.participants.indexWhere((p) => p.userId == userId);
     if (index != -1 && !_isDisposed) {
       final participant = state.participants[index];
-      debugPrint('📶 [信号强度] 更新参与者 ${participant.nickname}($userId) 的信号强度: ${participant.signalStrength} -> $signalStrength');
+      // debugPrint('📶 [信号强度] 更新参与者 ${participant.nickname}($userId) 的信号强度: ${participant.signalStrength} -> $signalStrength');
       final updatedParticipants = List<Participant>.from(state.participants);
       updatedParticipants[index] = participant.copyWith(
         signalStrength: signalStrength,

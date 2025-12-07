@@ -324,11 +324,94 @@ class WebRTCService {
       await initialize(forceReinitialize: true);
     }
 
+    // 检查本地流和音频轨道状态
+    if (_localStream == null) {
+      AppLogger.warning('本地流不存在，尝试重新获取', tag: '音频传输');
+      await _getUserMedia();
+    }
+
+    // 验证音频轨道是否已添加到 PeerConnection
+    if (_localStream != null) {
+      final audioTracks = _localStream!.getAudioTracks();
+      AppLogger.audio('创建 offer 前检查 - 本地流ID: ${_localStream!.id}, 音频轨道数: ${audioTracks.length}', tag: '音频传输');
+      
+      if (audioTracks.isEmpty) {
+        AppLogger.error('警告：本地流中没有音频轨道，无法创建包含音频的 offer', tag: '音频传输');
+      } else {
+        for (var track in audioTracks) {
+          AppLogger.audio('音频轨道状态 - 轨道ID: ${track.id}, 已启用: ${track.enabled}, 静音: ${track.muted}', tag: '音频传输');
+          
+          // 确保轨道已添加到 PeerConnection
+          // 检查 PeerConnection 中是否已有此轨道
+          try {
+            final senders = await _peerConnection!.getSenders();
+            bool trackAdded = false;
+            for (var sender in senders) {
+              if (sender.track?.id == track.id) {
+                trackAdded = true;
+                AppLogger.audio('✓ 音频轨道已添加到 PeerConnection - 轨道ID: ${track.id}', tag: '音频传输');
+                break;
+              }
+            }
+            
+            if (!trackAdded) {
+              AppLogger.warning('音频轨道未添加到 PeerConnection，现在添加 - 轨道ID: ${track.id}', tag: '音频传输');
+              await _peerConnection!.addTrack(track, _localStream!);
+              AppLogger.success('✓ 音频轨道已添加到 PeerConnection - 轨道ID: ${track.id}', tag: '音频传输');
+            }
+          } catch (e) {
+            AppLogger.error('检查/添加音频轨道到 PeerConnection 时出错', tag: '音频传输', error: e);
+          }
+        }
+      }
+    } else {
+      AppLogger.error('无法创建 offer：本地流为 null', tag: '音频传输');
+      throw Exception('本地流未初始化，无法创建 offer');
+    }
+
     try {
       final offer = await _peerConnection!.createOffer();
+      
+      // 检查 SDP 中是否包含音频媒体部分
+      final sdp = offer.sdp ?? '';
+      final hasAudio = sdp.contains('m=audio');
+      final hasVideo = sdp.contains('m=video');
+      
+      AppLogger.audio('创建 offer 完成 - 包含音频: $hasAudio, 包含视频: $hasVideo, SDP 长度: ${sdp.length}', tag: '音频传输');
+      
+      if (!hasAudio) {
+        AppLogger.error('⚠️ 警告：创建的 offer 中没有音频媒体部分！', tag: '音频传输');
+        // 打印 SDP 内容用于调试
+        AppLogger.debug('========== Offer SDP 内容 ==========', tag: '音频传输');
+        final lineEnding = sdp.contains('\r\n') ? '\r\n' : '\n';
+        final sdpLines = sdp.split(lineEnding);
+        for (var i = 0; i < sdpLines.length; i++) {
+          AppLogger.debug('${(i + 1).toString().padLeft(4)}: ${sdpLines[i]}', tag: '音频传输');
+        }
+        AppLogger.debug('====================================', tag: '音频传输');
+      } else {
+        // 打印音频相关的 SDP 行
+        AppLogger.debug('========== Offer SDP 音频部分 ==========', tag: '音频传输');
+        final lineEnding = sdp.contains('\r\n') ? '\r\n' : '\n';
+        final sdpLines = sdp.split(lineEnding);
+        bool inAudioSection = false;
+        for (var i = 0; i < sdpLines.length; i++) {
+          final line = sdpLines[i];
+          if (line.startsWith('m=audio')) {
+            inAudioSection = true;
+          } else if (line.startsWith('m=')) {
+            inAudioSection = false;
+          }
+          if (inAudioSection || line.startsWith('m=audio')) {
+            AppLogger.debug('${(i + 1).toString().padLeft(4)}: ${sdpLines[i]}', tag: '音频传输');
+          }
+        }
+        AppLogger.debug('========================================', tag: '音频传输');
+      }
+      
       await _peerConnection!.setLocalDescription(offer);
 
-      _signalingService.sendOffer(offer.sdp ?? '', offer.type ?? 'offer');
+      _signalingService.sendOffer(sdp, offer.type ?? 'offer');
     } catch (e) {
       AppLogger.error('创建 offer 失败', error: e);
       rethrow;
@@ -356,6 +439,8 @@ class WebRTCService {
       
       // 检查是否是 mid 行
       if (line.startsWith('a=mid:')) {
+        // 提取 mid 值（a=mid:0 或 a=mid:1 等）
+        // 支持格式：a=mid:0、a=mid:1、a=mid:audio 等
         final midValue = line.substring(6).trim();
         
         // 如果这个 mid 已经见过，跳过（但保留第一个）
@@ -365,6 +450,7 @@ class WebRTCService {
           continue;
         }
         
+        // 记录这个 mid 值
         seenMids.add(midValue);
         cleanedLines.add(line);
         continue;
@@ -403,21 +489,62 @@ class WebRTCService {
     // 记录 SDP 信息（用于调试）
     AppLogger.response('收到 answer - SDP 长度: ${sdp.length}, 类型: $type', tag: 'WebRTC');
     
-    // 检查 SDP 中是否有重复的 mid
-    final midPattern = RegExp(r'a=mid:(\S+)');
-    final midMatches = midPattern.allMatches(sdp);
-    final mids = midMatches.map((m) => m.group(1)).toList();
+    // 打印完整 SDP 内容
+    AppLogger.debug('========== 完整 SDP 内容 ==========', tag: 'WebRTC');
+    final lineEnding = sdp.contains('\r\n') ? '\r\n' : '\n';
+    final sdpLines = sdp.split(lineEnding);
+    for (var i = 0; i < sdpLines.length; i++) {
+      AppLogger.debug('${(i + 1).toString().padLeft(4)}: ${sdpLines[i]}', tag: 'WebRTC');
+    }
+    AppLogger.debug('====================================', tag: 'WebRTC');
+    
+    // 详细检查所有 mid 值
+    final mids = <String>[];
+    final midPositions = <String, List<int>>{}; // mid 值 -> 行号列表
+    
+    // 找到所有 mid 及其位置
+    for (var i = 0; i < sdpLines.length; i++) {
+      final line = sdpLines[i];
+      if (line.startsWith('a=mid:')) {
+        final midValue = line.substring(6).trim();
+        mids.add(midValue);
+        if (!midPositions.containsKey(midValue)) {
+          midPositions[midValue] = [];
+        }
+        midPositions[midValue]!.add(i + 1); // 行号从 1 开始
+      }
+    }
+    
     final uniqueMids = mids.toSet();
     
-    AppLogger.debug('检测到的 mid 值: $mids', tag: 'WebRTC');
+    AppLogger.debug('========== MID 检查结果 ==========', tag: 'WebRTC');
+    AppLogger.debug('检测到的所有 mid 值: $mids', tag: 'WebRTC');
     AppLogger.debug('唯一的 mid 值: ${uniqueMids.toList()}', tag: 'WebRTC');
+    AppLogger.debug('总 mid 数量: ${mids.length}, 唯一 mid 数量: ${uniqueMids.length}', tag: 'WebRTC');
     
-    // 如果检测到重复的 mid，尝试修复
+    // 检查每个 mid 的位置
+    midPositions.forEach((mid, positions) {
+      if (positions.length > 1) {
+        AppLogger.warning('⚠️ 发现重复的 mid "$mid" 出现在以下行: $positions', tag: 'WebRTC');
+      } else {
+        AppLogger.debug('✓ mid "$mid" 出现在第 ${positions.first} 行（唯一）', tag: 'WebRTC');
+      }
+    });
+    
+    // 检查媒体部分数量
+    final mediaSections = sdpLines.where((line) => line.startsWith('m=')).length;
+    AppLogger.debug('媒体部分数量: $mediaSections', tag: 'WebRTC');
+    AppLogger.debug('====================================', tag: 'WebRTC');
+    
+    // 始终清理 SDP，确保格式正确（即使没有检测到重复）
+    // 这样可以处理各种边界情况，确保 SDP 格式符合 WebRTC 规范
     String cleanedSdp = sdp;
     if (mids.length != uniqueMids.length) {
       AppLogger.warning('检测到重复的 mid 值，尝试清理 SDP', tag: 'WebRTC');
-      cleanedSdp = _cleanDuplicateMids(sdp);
-      AppLogger.success('SDP 清理完成，新长度: ${cleanedSdp.length}', tag: 'WebRTC');
+    }
+    cleanedSdp = _cleanDuplicateMids(sdp);
+    if (cleanedSdp != sdp) {
+      AppLogger.success('SDP 清理完成 - 原始长度: ${sdp.length}, 清理后长度: ${cleanedSdp.length}', tag: 'WebRTC');
     }
 
     try {
@@ -440,7 +567,16 @@ class WebRTCService {
       AppLogger.success('WebRTC 连接建立完成', tag: 'WebRTC');
     } catch (e, stackTrace) {
       AppLogger.error('设置远程描述失败', tag: 'WebRTC', error: e, stackTrace: stackTrace);
-      AppLogger.debug('SDP 内容（前 500 字符）: ${sdp.substring(0, sdp.length > 500 ? 500 : sdp.length)}', tag: 'WebRTC');
+      
+      // 打印清理后的 SDP（如果与原始不同）
+      if (cleanedSdp != sdp) {
+        AppLogger.debug('========== 清理后的 SDP 内容 ==========', tag: 'WebRTC');
+        final cleanedLines = cleanedSdp.split(lineEnding);
+        for (var i = 0; i < cleanedLines.length; i++) {
+          AppLogger.debug('${(i + 1).toString().padLeft(4)}: ${cleanedLines[i]}', tag: 'WebRTC');
+        }
+        AppLogger.debug('========================================', tag: 'WebRTC');
+      }
       
       // 如果设置失败，重置状态，允许下次重试
       _remoteDescriptionSet = false;
