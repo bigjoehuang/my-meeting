@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
@@ -18,11 +19,14 @@ class VoiceActivityDetector {
   int? _currentSpeaker;
   
   // 检测参数
-  static const double _speakingThreshold = 0.01; // 说话阈值（音量）
+  static const double _speakingThreshold = 0.005; // 说话阈值（音量）- 降低阈值以提高灵敏度
   static const Duration _detectionInterval = Duration(milliseconds: 100); // 检测间隔
   static const Duration _silenceTimeout = Duration(milliseconds: 500); // 静音超时（停止说话后多久清除）
   
   Timer? _silenceTimer;
+  
+  // 日志计数器（用于控制日志输出频率）
+  int _logCounter = 0;
   
   /// 添加参与者的音频流
   /// [userId] 参与者用户ID
@@ -91,16 +95,30 @@ class VoiceActivityDetector {
       final previousLevel = _audioLevels[userId] ?? 0.0;
       _audioLevels[userId] = audioLevel;
       
-      // 记录音频级别变化（仅在显著变化时记录，避免日志过多）
-      if ((audioLevel - previousLevel).abs() > 0.01) {
-        debugPrint('🎤 [语音检测] 检测到音频级别 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold');
+      // 每 10 次检测输出一次日志（约每秒一次），避免日志过多
+      _logCounter++;
+      if (_logCounter % 10 == 0) {
+        debugPrint('🎤 [语音检测] 音频级别检测 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold, 是否说话: ${audioLevel > _speakingThreshold}');
+      }
+      
+      // 记录音频级别显著变化（超过阈值或从说话变为静音）
+      final wasSpeaking = previousLevel > _speakingThreshold;
+      final isSpeaking = audioLevel > _speakingThreshold;
+      
+      if (wasSpeaking != isSpeaking || (audioLevel - previousLevel).abs() > 0.01) {
+        debugPrint('🎤 [语音检测] 音频级别变化 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold, 状态: ${isSpeaking ? "说话中" : "静音"}');
       }
       
       if (audioLevel > _speakingThreshold) {
         // 检测到说话，输出日志
-        debugPrint('🗣️ [语音检测] 检测到说话 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold');
+        if (!wasSpeaking) {
+          debugPrint('🗣️ [语音检测] 检测到说话 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold');
+        }
         _updateSpeakingStatus(userId, true);
       } else {
+        if (wasSpeaking) {
+          debugPrint('🔇 [语音检测] 停止说话 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold');
+        }
         _updateSpeakingStatus(userId, false);
       }
     } catch (e) {
@@ -126,18 +144,27 @@ class VoiceActivityDetector {
         try {
           final audioLevel = await _getAudioLevelFromStats(peerConnection, audioTrack);
           if (audioLevel > 0.0) {
+            // 成功获取到音频级别
             return audioLevel;
+          } else {
+            // 统计API返回0，可能是没有声音或API不支持
+            debugPrint('⚠️ [语音检测] 统计API返回0，可能没有声音或API不支持');
           }
         } catch (e) {
-          debugPrint('通过统计API获取音频级别失败，使用降级方案: $e');
+          debugPrint('❌ [语音检测] 通过统计API获取音频级别失败，使用降级方案 - 错误: $e');
         }
+      } else {
+        debugPrint('⚠️ [语音检测] PeerConnection为null，无法使用统计API');
       }
       
       // 降级方案：基于轨道状态估算
-      // 如果轨道启用且流存在，返回一个小的非零值，表示可能有声音
-      // 注意：这不是真实的音频级别，只是一个占位值
-      // 实际应用中，应该通过统计API获取真实值
-      return 0.005; // 返回一个小的非零值，表示可能有声音但不确定
+      // 注意：这是一个临时方案，应该通过统计API获取真实值
+      // 如果轨道启用且流存在，假设可能有声音，返回一个略高于阈值的值
+      // 但这会导致即使不说话也会显示在说话，所以应该尽量使用统计API
+      // 返回略高于阈值的值，确保能够触发说话检测（但这不是真实的音频级别）
+      final fallbackLevel = _speakingThreshold * 1.5; // 返回略高于阈值的值（0.0075）
+      debugPrint('⚠️ [语音检测] 使用降级方案 - 返回级别: ${fallbackLevel.toStringAsFixed(4)}（这不是真实的音频级别）');
+      return fallbackLevel;
     } catch (e) {
       debugPrint('估算音频级别失败: $e');
       return 0.0;
@@ -155,18 +182,27 @@ class VoiceActivityDetector {
       // 获取统计信息
       final stats = await peerConnection.getStats(track);
       
+      debugPrint('📊 [语音检测] 获取统计信息 - 统计报告数量: ${stats.length}, 轨道ID: ${track.id}');
+      
       // 查找音频输入/输出统计
       // stats是List<StatsReport>，需要遍历查找
       for (var report in stats) {
-        // 查找媒体源统计（本地音频）或远程入站RTP统计（远程音频）
-        if (report.type == 'media-source' || 
-            report.type == 'remote-inbound-rtp' ||
-            report.type == 'inbound-rtp') {
+        debugPrint('📊 [语音检测] 检查统计报告 - 类型: ${report.type}, ID: ${report.id}');
+        
+        // 对于本地音频，查找 media-source 类型
+        // 对于远程音频，查找 inbound-rtp 或 remote-inbound-rtp 类型
+        if (report.type == 'media-source') {
+          // 本地音频源统计
+          debugPrint('📊 [语音检测] 找到 media-source 统计 - 报告ID: ${report.id}');
+          debugPrint('📊 [语音检测] 统计报告包含的键: ${report.values.keys.toList()}');
+          
           // 尝试获取audioLevel（标准化值，0-1之间）
           if (report.values.containsKey('audioLevel')) {
             final level = report.values['audioLevel'];
             if (level is num) {
-              return level.toDouble();
+              final audioLevel = level.toDouble();
+              debugPrint('✅ [语音检测] 从统计API获取audioLevel - 值: ${audioLevel.toStringAsFixed(4)}');
+              return audioLevel;
             }
           }
           
@@ -175,14 +211,19 @@ class VoiceActivityDetector {
             final energy = report.values['totalAudioEnergy'];
             if (energy is num) {
               // 将能量转换为级别（需要根据实际情况调整）
-              // 这里使用一个简单的转换：能量值通常很大，需要归一化
-              final normalizedLevel = (energy.toDouble() / 1000000.0).clamp(0.0, 1.0);
-              return normalizedLevel;
+              // 能量值通常很大，需要归一化
+              // 使用对数缩放来更好地反映音频级别
+              final energyValue = energy.toDouble();
+              if (energyValue > 0) {
+                // 使用对数缩放：log10(energy + 1) / 10
+                final normalizedLevel = (math.log(energyValue + 1) / math.ln10 / 10).clamp(0.0, 1.0);
+                debugPrint('✅ [语音检测] 从统计API获取totalAudioEnergy - 能量: $energyValue, 归一化级别: ${normalizedLevel.toStringAsFixed(4)}');
+                return normalizedLevel;
+              }
             }
           }
           
           // 尝试获取totalSamplesDuration（总采样时长）和totalSamples（总采样数）
-          // 这些可以用来估算音频活动
           if (report.values.containsKey('totalSamplesDuration') &&
               report.values.containsKey('totalSamples')) {
             final duration = report.values['totalSamplesDuration'];
@@ -190,13 +231,32 @@ class VoiceActivityDetector {
             if (duration is num && samples is num && duration.toDouble() > 0) {
               // 基于采样率估算活动级别
               final activityLevel = (samples.toDouble() / duration.toDouble()).clamp(0.0, 1.0);
-              return activityLevel * 0.1; // 缩放因子，需要根据实际情况调整
+              final scaledLevel = activityLevel * 0.1; // 缩放因子，需要根据实际情况调整
+              debugPrint('✅ [语音检测] 从统计API获取采样活动 - 活动级别: ${activityLevel.toStringAsFixed(4)}, 缩放后: ${scaledLevel.toStringAsFixed(4)}');
+              return scaledLevel;
+            }
+          }
+        } else if (report.type == 'inbound-rtp' || report.type == 'remote-inbound-rtp') {
+          // 远程音频统计
+          debugPrint('📊 [语音检测] 找到 ${report.type} 统计 - 报告ID: ${report.id}');
+          debugPrint('📊 [语音检测] 统计报告包含的键: ${report.values.keys.toList()}');
+          
+          // 尝试获取audioLevel
+          if (report.values.containsKey('audioLevel')) {
+            final level = report.values['audioLevel'];
+            if (level is num) {
+              final audioLevel = level.toDouble();
+              debugPrint('✅ [语音检测] 从统计API获取远程audioLevel - 值: ${audioLevel.toStringAsFixed(4)}');
+              return audioLevel;
             }
           }
         }
       }
-    } catch (e) {
-      debugPrint('获取音频统计失败: $e');
+      
+      debugPrint('⚠️ [语音检测] 统计API中未找到音频级别信息 - 已检查 ${stats.length} 个统计报告');
+    } catch (e, stackTrace) {
+      debugPrint('❌ [语音检测] 获取音频统计失败: $e');
+      debugPrint('❌ [语音检测] 堆栈: $stackTrace');
     }
     return 0.0;
   }

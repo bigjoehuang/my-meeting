@@ -838,6 +838,33 @@ class MeetingNotifier extends _$MeetingNotifier {
     _localStreamSubscription?.cancel();
     _speakingStreamSubscription?.cancel();
     
+    // 设置流接收回调：当收到远程流但用户ID未知时，尝试从参与者列表匹配
+    _webrtcService.setOnStreamReceived((streamId) {
+      if (_isDisposed) return null;
+      
+      debugPrint('🔍 [语音检测] 收到未知流，尝试匹配用户ID - 流ID: $streamId, 参与者数量: ${state.participants.length}');
+      
+      // 获取所有已匹配的用户ID
+      final matchedUserIds = <int>{};
+      for (final stream in _webrtcService.currentRemoteStreams) {
+        final userId = _webrtcService.getUserIdForStream(stream);
+        if (userId != null) {
+          matchedUserIds.add(userId);
+        }
+      }
+      
+      // 查找未匹配的参与者
+      for (final participant in state.participants) {
+        if (!matchedUserIds.contains(participant.userId)) {
+          debugPrint('✅ [语音检测] 匹配流到参与者 - 流ID: $streamId, 用户ID: ${participant.userId}, 昵称: ${participant.nickname}');
+          return participant.userId;
+        }
+      }
+      
+      debugPrint('⚠️ [语音检测] 无法匹配流到参与者 - 流ID: $streamId');
+      return null;
+    });
+    
     // 监听远程流变化
     _remoteStreamsSubscription = _webrtcService.remoteStreamsStream.listen((streams) {
       if (!_isDisposed) {

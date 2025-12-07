@@ -79,10 +79,25 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     
-    // 当应用进入 detached 状态（即将关闭）时，清理会议
-    if (state == AppLifecycleState.detached ||
-        state == AppLifecycleState.paused) {
+    debugPrint('📱 [应用生命周期] 状态变化: $state');
+    
+    // 只在应用真正关闭（detached）时清理会议
+    // paused: 应用进入后台（锁屏、切换到其他应用等）- 保持连接
+    // inactive: 应用处于非活动状态（如来电时）- 保持连接
+    // resumed: 应用从后台恢复 - 无需操作
+    // detached: 应用即将关闭 - 清理会议
+    if (state == AppLifecycleState.detached) {
+      debugPrint('🛑 [应用生命周期] 应用即将关闭，开始清理会议...');
       AppLifecycleHandler.handleAppClosing(ref);
+    } else if (state == AppLifecycleState.paused) {
+      debugPrint('⏸️ [应用生命周期] 应用进入后台（锁屏或切换到其他应用），保持会议连接');
+      // 不清理会议，保持连接
+    } else if (state == AppLifecycleState.inactive) {
+      debugPrint('⏸️ [应用生命周期] 应用处于非活动状态（如来电），保持会议连接');
+      // 不清理会议，保持连接
+    } else if (state == AppLifecycleState.resumed) {
+      debugPrint('▶️ [应用生命周期] 应用从后台恢复，会议连接应该仍然活跃');
+      // 应用恢复，无需操作（连接应该仍然活跃）
     }
   }
 

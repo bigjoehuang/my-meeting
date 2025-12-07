@@ -18,6 +18,9 @@ class WebRTCService {
   // 这里使用流ID作为key，用户ID作为value
   final Map<String, int> _streamToUserIdMap = {};
   
+  // 回调函数：用于在收到流时尝试匹配用户ID（由外部设置）
+  int? Function(String streamId)? _onStreamReceived;
+  
   // 远程流控制器
   final _remoteStreamController = StreamController<List<MediaStream>>.broadcast();
   Stream<List<MediaStream>> get remoteStreamsStream => _remoteStreamController.stream;
@@ -146,7 +149,17 @@ class WebRTCService {
         final track = event.track;
         
         // 获取流对应的用户ID
-        final userId = _streamToUserIdMap[stream.id];
+        var userId = _streamToUserIdMap[stream.id];
+        
+        // 如果用户ID未知，尝试通过回调函数匹配
+        if (userId == null && _onStreamReceived != null) {
+          userId = _onStreamReceived!(stream.id);
+          if (userId != null) {
+            _streamToUserIdMap[stream.id] = userId;
+            debugPrint('✅ [WebRTC] 通过回调函数匹配流到用户ID - 流ID: ${stream.id}, 用户ID: $userId');
+          }
+        }
+        
         final userIdStr = userId != null ? '用户ID: $userId' : '用户ID: 未知';
         
         // 首先记录收到的所有轨道类型（用于调试）
@@ -161,6 +174,34 @@ class WebRTCService {
           final videoTracks = stream.getVideoTracks();
           
           AppLogger.audio('📥 [音频接收] 流信息 - $userIdStr, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
+          
+          // 如果流中没有音频轨道，输出警告并检查轨道状态
+          if (audioTracks.isEmpty && track.kind == 'audio') {
+            AppLogger.warning('⚠️ [音频接收] 收到音频轨道但流中没有音频轨道 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}', tag: '音频播放');
+            AppLogger.warning('⚠️ [音频接收] 这可能是因为：1) 流中的轨道还没有被添加 2) 这是视频流而不是音频流', tag: '音频播放');
+            
+            // 检查轨道是否在流中（可能轨道和流是分开的）
+            AppLogger.audio('📊 [音频接收] 轨道详细信息 - 轨道ID: ${track.id}, 轨道标签: ${track.label}, 轨道类型: ${track.kind}, 已启用: ${track.enabled}, 静音: ${track.muted}', tag: '音频播放');
+            AppLogger.audio('📊 [音频接收] 流详细信息 - 流ID: ${stream.id}, 流标签: ${stream.id}, 轨道数: ${stream.getTracks().length}', tag: '音频播放');
+            
+            // 列出流中的所有轨道
+            final allTracks = stream.getTracks();
+            AppLogger.audio('📊 [音频接收] 流中的所有轨道 - 流ID: ${stream.id}, 轨道数量: ${allTracks.length}', tag: '音频播放');
+            for (var t in allTracks) {
+              AppLogger.audio('📊 [音频接收] 轨道 - 类型: ${t.kind}, ID: ${t.id}, 标签: ${t.label}, 已启用: ${t.enabled}, 静音: ${t.muted}', tag: '音频播放');
+            }
+            
+            // 等待一段时间后再次检查（流可能还在初始化）
+            Future.delayed(const Duration(milliseconds: 1000), () {
+              final delayedAudioTracks = stream.getAudioTracks();
+              if (delayedAudioTracks.isNotEmpty) {
+                AppLogger.success('✅ [音频接收] 延迟检查：流中现在有 ${delayedAudioTracks.length} 个音频轨道 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+              } else {
+                AppLogger.warning('⚠️ [音频接收] 延迟检查：流中仍然没有音频轨道 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+                AppLogger.warning('⚠️ [音频接收] 这可能是因为：1) SFU没有转发音频流 2) 流中的音频轨道被移除了', tag: '音频播放');
+              }
+            });
+          }
           
           if (track.kind == 'audio') {
             AppLogger.audio('📥 [音频接收] 收到远程音频流 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 静音: ${track.muted}, 音频轨道数: ${audioTracks.length}', tag: '音频播放');
@@ -837,6 +878,13 @@ class WebRTCService {
   void removeStreamUserId(String streamId) {
     _streamToUserIdMap.remove(streamId);
     debugPrint('移除流与用户ID映射 - 流ID: $streamId');
+  }
+  
+  /// 设置流接收回调函数
+  /// 当收到远程流但用户ID未知时，会调用此回调尝试匹配用户ID
+  /// [callback] 回调函数，接收流ID，返回用户ID（如果匹配成功）
+  void setOnStreamReceived(int? Function(String streamId) callback) {
+    _onStreamReceived = callback;
   }
 
   /// 清理资源
