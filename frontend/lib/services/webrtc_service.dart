@@ -4,6 +4,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'signaling_service.dart';
 import 'signaling/signaling_messages.dart';
 import '../utils/app_logger.dart';
+import 'audio_playback_monitor.dart';
 
 /// WebRTC 服务
 /// 管理 WebRTC 连接和媒体流
@@ -20,6 +21,17 @@ class WebRTCService {
   
   // 回调函数：用于在收到流时尝试匹配用户ID（由外部设置）
   int? Function(String streamId)? _onStreamReceived;
+  
+  // 音频播放质量监控器（按用户ID和流ID管理）
+  final Map<String, AudioPlaybackMonitor> _playbackMonitors = {};
+  
+  // 播放状态变化流（用户ID -> 状态）
+  final _playbackStatusController = StreamController<Map<int, AudioPlaybackStatus>>.broadcast();
+  Stream<Map<int, AudioPlaybackStatus>> get playbackStatusStream => _playbackStatusController.stream;
+  
+  // 音频音量变化流（用户ID -> 音量）
+  final _audioVolumeController = StreamController<Map<int, double>>.broadcast();
+  Stream<Map<int, double>> get audioVolumeStream => _audioVolumeController.stream;
   
   // 远程流控制器
   final _remoteStreamController = StreamController<List<MediaStream>>.broadcast();
@@ -333,6 +345,11 @@ class WebRTCService {
               // 视频流中没有音频轨道是正常的，只记录调试信息
               AppLogger.audio('ℹ️ [音频播放] 视频流中没有音频轨道（正常情况） - $userIdStr, 流ID: ${stream.id}, 轨道类型: ${track.kind}', tag: '音频播放');
             }
+          }
+          
+          // 如果收到音频轨道，启动播放质量监控
+          if (track.kind == 'audio' && userId != null) {
+            _startPlaybackMonitoring(stream, userId);
           }
           
           // 延迟通知，避免频繁触发
@@ -1124,7 +1141,12 @@ class WebRTCService {
     await _localStream?.dispose();
     _localStream = null;
 
+    // 停止所有播放监控并清理流
     for (var stream in _remoteStreams) {
+      final userId = _streamToUserIdMap[stream.id];
+      if (userId != null) {
+        _stopPlaybackMonitoring(stream, userId);
+      }
       await stream.dispose();
     }
     _remoteStreams.clear();
@@ -1139,11 +1161,122 @@ class WebRTCService {
     // 清理流与用户ID的映射
     _streamToUserIdMap.clear();
 
+    // 清理所有播放监控器
+    for (var monitor in _playbackMonitors.values) {
+      monitor.dispose();
+    }
+    _playbackMonitors.clear();
+
     // 关闭所有流控制器
     await _remoteStreamController.close();
     await _localStreamController.close();
     await _connectionStateController.close();
     await _iceConnectionStateController.close();
+    await _playbackStatusController.close();
+    await _audioVolumeController.close();
+  }
+  
+  /// 启动音频播放质量监控
+  void _startPlaybackMonitoring(MediaStream stream, int userId) {
+    final monitorKey = '${stream.id}_$userId';
+    
+    // 如果监控器已存在，先停止并清理
+    final existingMonitor = _playbackMonitors[monitorKey];
+    if (existingMonitor != null) {
+      AppLogger.audio('停止现有监控器 - 用户ID: $userId, 流ID: ${stream.id}', tag: '音频播放监控');
+      existingMonitor.stopMonitoring();
+      _playbackMonitors.remove(monitorKey);
+    }
+    
+    // 创建新的监控器
+    final monitor = AudioPlaybackMonitor(
+      stream: stream,
+      userId: userId,
+      peerConnection: _peerConnection,
+      onStatusChanged: (status) {
+        _notifyPlaybackStatusChanged(userId, status);
+      },
+      onVolumeChanged: (level) {
+        _notifyAudioVolumeChanged(userId, level);
+      },
+      onPlaybackFailed: () async {
+        // 播放失败时的重试逻辑
+        AppLogger.warning('⚠️ [音频播放监控] 播放失败，尝试恢复 - 用户ID: $userId', tag: '音频播放监控');
+        
+        // 尝试重新启用音频轨道
+        final audioTracks = stream.getAudioTracks();
+        for (var track in audioTracks) {
+          if (!track.enabled) {
+            track.enabled = true;
+            AppLogger.audio('✅ [音频播放监控] 重新启用音频轨道 - 用户ID: $userId, 轨道ID: ${track.id}', tag: '音频播放监控');
+          }
+        }
+        
+        // 返回 true 表示应该继续重试
+        return true;
+      },
+    );
+    
+    // 启动监控
+    monitor.startMonitoring();
+    _playbackMonitors[monitorKey] = monitor;
+    
+    AppLogger.success('✅ [音频播放监控] 已启动监控 - 用户ID: $userId, 流ID: ${stream.id}', tag: '音频播放监控');
+  }
+  
+  /// 停止音频播放质量监控
+  void _stopPlaybackMonitoring(MediaStream stream, int userId) {
+    final monitorKey = '${stream.id}_$userId';
+    final monitor = _playbackMonitors[monitorKey];
+    
+    if (monitor != null) {
+      monitor.stopMonitoring();
+      monitor.dispose();
+      _playbackMonitors.remove(monitorKey);
+      AppLogger.audio('✅ [音频播放监控] 已停止监控 - 用户ID: $userId, 流ID: ${stream.id}', tag: '音频播放监控');
+    }
+  }
+  
+  /// 通知播放状态变化
+  void _notifyPlaybackStatusChanged(int userId, AudioPlaybackStatus status) {
+    final statusMap = <int, AudioPlaybackStatus>{};
+    for (var entry in _playbackMonitors.entries) {
+      final monitorUserId = entry.value.userId;
+      statusMap[monitorUserId] = entry.value.status;
+    }
+    statusMap[userId] = status;
+    _playbackStatusController.add(statusMap);
+  }
+  
+  /// 通知音频音量变化
+  void _notifyAudioVolumeChanged(int userId, double level) {
+    final volumeMap = <int, double>{};
+    for (var entry in _playbackMonitors.entries) {
+      final monitorUserId = entry.value.userId;
+      volumeMap[monitorUserId] = entry.value.audioLevel;
+    }
+    volumeMap[userId] = level;
+    _audioVolumeController.add(volumeMap);
+  }
+  
+  /// 获取指定用户的播放状态
+  AudioPlaybackStatus? getPlaybackStatus(int userId) {
+    for (var monitor in _playbackMonitors.values) {
+      if (monitor.userId == userId) {
+        return monitor.status;
+      }
+    }
+    return null;
+  }
+  
+  /// 获取指定用户的音频音量
+  double getAudioVolume(int userId) {
+    for (var monitor in _playbackMonitors.values) {
+      if (monitor.userId == userId) {
+        return monitor.audioLevel;
+      }
+    }
+    return 0.0;
   }
 }
 

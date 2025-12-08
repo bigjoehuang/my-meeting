@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "WEBRTC_REVIEW.md",
+                "file": "AUDIO_FLOW_CHECK_REPORT.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "WEBRTC_REVIEW"
+              "title": "AUDIO_FLOW_CHECK_REPORT"
             }
           }
         ]
@@ -185,8 +185,13 @@
   },
   "active": "7bd2835adf87649b",
   "lastOpenFiles": [
+    "AUDIO_PLAYBACK_MONITORING.md",
+    "AUDIO_FLOW.md",
+    "UI_TEST_GUIDE.md",
+    "AUDIO_FLOW_CHECK_REPORT.md",
     "WEBRTC_GOROUTINE_CLEANUP_IMPLEMENTATION.md",
     "WEBRTC_CONNECTION_MONITORING_IMPLEMENTATION.md",
+    "WEBRTC_REVIEW.md",
     "SFU_原理与流程详解.md",
     "SFU_IMPLEMENTATION.md",
     "SIGNALING.md",
@@ -205,11 +210,6 @@
     "IOS_TESTING_GUIDE.md",
     "IMPLEMENTATION_SUMMARY.md",
     "FRONTEND_IMPLEMENTATION.md",
-    "FRONTEND_COMPLETE.md",
-    "FLUTTER_SETUP.md",
-    "FLUTTER_DEVELOPMENT.md",
-    "ERROR_HANDLING_MIGRATION.md",
-    "ERROR_HANDLING_IMPLEMENTATION.md",
-    "database_design.md"
+    "FRONTEND_COMPLETE.md"
   ]
 }
