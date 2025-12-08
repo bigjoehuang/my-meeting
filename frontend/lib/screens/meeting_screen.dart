@@ -57,12 +57,14 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+
     // 在界面加载完成后，如果是主持人且有邀请码，自动显示邀请码对话框
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_hasShownInvitationDialog && mounted) {
         _checkAndShowInvitationDialog();
       }
     });
+
   }
 
   /// 检查并显示邀请码对话框（仅主持人）
@@ -96,6 +98,8 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
 
   /// 初始化控制器
   void _initializeControllers() {
+    debugPrint('_initializeControllers 初始化会议界面 - 会议ID: ${widget.meeting.id}');
+
     _messageController = MessageController(
       meetingId: widget.meeting.id,
       ref: ref,
@@ -252,6 +256,8 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
 
   /// 更新会议开始时间显示
   void _updateStartTimeText() {
+    debugPrint('_updateStartTimeText 更新会议开始时间显示 - 会议ID: ${widget.meeting.id}');
+
     final startTime = widget.meeting.startTime ?? widget.meeting.createdAt;
     setState(() {
       _startTimeText = MeetingScreenUtils.formatStartTime(startTime);
@@ -260,9 +266,13 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
 
   /// 加载参与者列表
   Future<void> _loadParticipants() async {
+    debugPrint('_loadParticipants 加载会议参与者 - 会议ID: ${widget.meeting.id}');
+
     final meetingNotifier = ref.read(meetingNotifierProvider.notifier);
+
     // 立即拉取最新的在线用户列表（一入会就拉取，包括麦克风状态）
     await meetingNotifier.loadParticipants();
+
     // 自动开始定期刷新参与者列表（因为主界面显示参与者）
     meetingNotifier.startParticipantsRefresh(shouldRefresh: true);
   }

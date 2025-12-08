@@ -143,6 +143,8 @@ class ApiService {
 
   /// 创建邀请码
   Future<Invitation> createInvitation(int meetingId, {int expiresInMinutes = 60, int maxUses = 10}) async {
+    debugPrint('createInvitation [用户操作] 开始创建邀请码 - 会议ID: $meetingId, 过期时间: $expiresInMinutes 分钟, 最大使用次数: $maxUses');
+
     try {
       // 确保参数类型正确
       if (meetingId <= 0) {

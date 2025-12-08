@@ -16,3 +16,5 @@ WHERE removed_by_host IS NULL;
 -- 如果需要单独查询 removed_by_host，可以添加以下索引：
 -- CREATE INDEX idx_participants_removed_by_host ON meeting_participants(removed_by_host);
 
+
+

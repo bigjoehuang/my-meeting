@@ -28,16 +28,43 @@ class VoiceActivityDetector {
   // 日志计数器（用于控制日志输出频率）
   int _logCounter = 0;
   
+  // 记录哪些用户已经输出过空轨道警告（避免重复日志）
+  final Set<int> _emptyTrackWarnedUsers = {};
+  
   /// 添加参与者的音频流
   /// [userId] 参与者用户ID
   /// [stream] 音频流
   /// [peerConnection] RTCPeerConnection，用于获取统计信息（可选，用于本地流时可为null）
   void addParticipantStream(int userId, MediaStream stream, {RTCPeerConnection? peerConnection}) {
+    // 检查是否已有该用户的流
+    final existingStream = _participantStreams[userId];
+    if (existingStream != null && existingStream.id != stream.id) {
+      debugPrint('🔄 [语音检测] 更新参与者的流 - 用户ID: $userId, 旧流ID: ${existingStream.id}, 新流ID: ${stream.id}');
+      _stopDetection(userId);
+    }
+    
     _participantStreams[userId] = stream;
     _participantConnections[userId] = peerConnection;
-    _startDetection(userId, stream);
+    
     final audioTracks = stream.getAudioTracks();
-    debugPrint('✅ [语音检测] 添加参与者音频流 - 用户ID: $userId, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}, 有PeerConnection: ${peerConnection != null}');
+    final allTracks = stream.getTracks();
+    
+    debugPrint('✅ [语音检测] 添加参与者音频流 - 用户ID: $userId, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}, 总轨道数: ${allTracks.length}, 有PeerConnection: ${peerConnection != null}');
+    
+    // 如果流中没有音频轨道，输出详细信息
+    if (audioTracks.isEmpty) {
+      debugPrint('⚠️ [语音检测] 警告：添加的流中没有音频轨道 - 用户ID: $userId, 流ID: ${stream.id}');
+      if (allTracks.isNotEmpty) {
+        debugPrint('⚠️ [语音检测] 流中的轨道类型: ${allTracks.map((t) => t.kind).join(", ")}');
+      } else {
+        debugPrint('⚠️ [语音检测] 流中完全没有轨道！');
+      }
+    } else {
+      // 清除之前的空轨道警告（如果有）
+      _emptyTrackWarnedUsers.remove(userId);
+    }
+    
+    _startDetection(userId, stream);
   }
   
   /// 移除参与者的音频流
@@ -47,6 +74,7 @@ class VoiceActivityDetector {
     _participantStreams.remove(userId);
     _participantConnections.remove(userId);
     _audioLevels.remove(userId);
+    _emptyTrackWarnedUsers.remove(userId); // 清除警告标记
     
     if (_currentSpeaker == userId) {
       _currentSpeaker = null;
@@ -61,8 +89,22 @@ class VoiceActivityDetector {
   void _startDetection(int userId, MediaStream stream) {
     _stopDetection(userId); // 先停止旧的检测
     
+    // 在开始检测前，验证流中是否有音频轨道
+    final audioTracks = stream.getAudioTracks();
+    if (audioTracks.isEmpty) {
+      debugPrint('⚠️ [语音检测] 无法开始检测：流中没有音频轨道 - 用户ID: $userId, 流ID: ${stream.id}');
+      return;
+    }
+    
     final timer = Timer.periodic(_detectionInterval, (_) {
-      _detectAudioLevel(userId, stream);
+      // 每次检测时，使用存储的流对象（可能是更新的）
+      final currentStream = _participantStreams[userId];
+      if (currentStream != null) {
+        _detectAudioLevel(userId, currentStream);
+      } else {
+        debugPrint('⚠️ [语音检测] 流对象已不存在 - 用户ID: $userId');
+        _stopDetection(userId);
+      }
     });
     
     _detectionTimers[userId] = timer;
@@ -77,8 +119,49 @@ class VoiceActivityDetector {
   /// 检测音频级别
   void _detectAudioLevel(int userId, MediaStream stream) async {
     try {
+      // 首先验证流对象是否仍然有效
+      // 检查存储的流对象和传入的流对象是否是同一个
+      final storedStream = _participantStreams[userId];
+      if (storedStream != stream) {
+        debugPrint('⚠️ [语音检测] 流对象不匹配 - 用户ID: $userId, 存储的流ID: ${storedStream?.id ?? "null"}, 当前流ID: ${stream.id}');
+        // 使用存储的流对象（可能是更新的）
+        if (storedStream != null) {
+          return _detectAudioLevel(userId, storedStream);
+        }
+      }
+      
       final audioTracks = stream.getAudioTracks();
-      if (audioTracks.isEmpty) return;
+      
+      // 🔍 调试断点：可以在这里设置断点来检查 audioTracks 为什么为空
+      // 在 VS Code 中，点击行号左侧设置断点，或添加 debugger() 语句
+      // debugger(when: audioTracks.isEmpty); // 只在 audioTracks 为空时暂停
+      if (audioTracks.isEmpty) {
+        // 只在第一次检测到空轨道时输出警告，避免大量重复日志
+        if (!_emptyTrackWarnedUsers.contains(userId)) {
+          _emptyTrackWarnedUsers.add(userId);
+          debugPrint('⚠️ [语音检测] 流中没有音频轨道 - 用户ID: $userId, 流ID: ${stream.id}');
+          debugPrint('⚠️ [语音检测] 流中的所有轨道: ${stream.getTracks().map((t) => "${t.kind}:${t.id}").join(", ")}');
+          debugPrint('⚠️ [语音检测] 这可能是因为：1) 流中的音频轨道被移除 2) 流对象发生了变化 3) 这是视频流而不是音频流');
+          
+          // 尝试从流中获取所有轨道，看看是否有轨道但类型不对
+          final allTracks = stream.getTracks();
+          if (allTracks.isNotEmpty) {
+            debugPrint('⚠️ [语音检测] 流中有 ${allTracks.length} 个轨道，但没有音频轨道');
+            for (var track in allTracks) {
+              debugPrint('⚠️ [语音检测] 轨道详情 - 类型: ${track.kind}, ID: ${track.id}, 标签: ${track.label}, 已启用: ${track.enabled}');
+            }
+          } else {
+            debugPrint('⚠️ [语音检测] 流中完全没有轨道！这可能表示流对象已失效');
+          }
+        }
+        return;
+      }
+      
+      // 如果之前警告过但现在有轨道了，清除警告标记
+      if (_emptyTrackWarnedUsers.contains(userId)) {
+        _emptyTrackWarnedUsers.remove(userId);
+        debugPrint('✅ [语音检测] 流中现在有音频轨道了 - 用户ID: $userId, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}');
+      }
       
       final audioTrack = audioTracks.first;
       

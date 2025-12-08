@@ -27,6 +27,8 @@ class _JoinMeetingScreenState extends ConsumerState<JoinMeetingScreen> {
   }
 
   Future<void> _handleJoinMeeting() async {
+    debugPrint('_handleJoinMeeting [用户操作] 点击加入会议按钮');
+
     if (!_formKey.currentState!.validate()) {
       return;
     }

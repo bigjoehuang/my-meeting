@@ -25,6 +25,8 @@ class _CreateMeetingScreenState extends ConsumerState<CreateMeetingScreen> {
   }
 
   Future<void> _handleCreateMeeting() async {
+    debugPrint('_handleCreateMeeting [用户操作] 点击创建会议按钮');
+
     if (!_formKey.currentState!.validate()) {
       return;
     }

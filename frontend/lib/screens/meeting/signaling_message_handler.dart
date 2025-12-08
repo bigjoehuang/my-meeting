@@ -60,6 +60,8 @@ class SignalingMessageHandler {
 
   /// 处理消息
   void _handleMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    debugPrint('_handleMessage 处理消息 - 会议ID: $meetingId, 消息类型: ${message.type}');
+
     switch (message.type) {
       case SignalingMessageType.chat:
         _handleChatMessage(message);
@@ -85,6 +87,7 @@ class SignalingMessageHandler {
         break;
       default:
         // 忽略其他类型的消息
+        debugPrint('忽略未知消息类型: ${message.type}');
         break;
     }
   }
@@ -150,6 +153,8 @@ class SignalingMessageHandler {
 
   /// 处理加入/离开消息
   void _handleJoinLeaveMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    debugPrint('_handleJoinLeaveMessage 处理加入/离开消息 - 会议ID: $meetingId, 消息类型: ${message.type}');
+
     final userIdStr = message.data['user_id'] as String?;
     final username = message.data['username'] as String? ?? '';
     final nickname = message.data['nickname'] as String? ?? username;
@@ -204,6 +209,8 @@ class SignalingMessageHandler {
 
   /// 处理麦克风状态变化消息
   void _handleMuteMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    debugPrint('_handleMuteMessage 处理麦克风状态变化消息 - 会议ID: $meetingId, 消息类型: ${message.type}');
+
     // 优先从 data['user_id'] 获取，如果没有则从 message.from 获取（容错处理）
     final userIdStr = (message.data['user_id'] as String?) ?? message.from;
     final isMuted = message.data['muted'] as bool? ?? false;
@@ -251,6 +258,8 @@ class SignalingMessageHandler {
 
   /// 处理信号强度更新消息
   void _handleSignalStrengthMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    debugPrint('_handleSignalStrengthMessage 处理信号强度更新消息 - 会议ID: $meetingId, 消息类型: ${message.type}');
+
     final userIdStr = message.data['user_id'] as String?;
     final signalStrength = message.data['signal_strength'] as int?;
 
@@ -274,6 +283,8 @@ class SignalingMessageHandler {
 
   /// 处理主持人转交消息
   void _handleHostTransferredMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    debugPrint('_handleHostTransferredMessage 处理主持人转交消息 - 会议ID: $meetingId, 消息类型: ${message.type}');
+
     final oldHostUserId = message.data['old_host_user_id'] as int?;
     final newHostUserId = message.data['new_host_user_id'] as int?;
 
@@ -328,6 +339,8 @@ class SignalingMessageHandler {
 
   /// 处理被移除消息
   void _handleKickMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    debugPrint('_handleKickMessage 处理被移除消息 - 会议ID: $meetingId, 消息类型: ${message.type}');
+
     final userIdStr = message.data['user_id'] as String?;
 
     // 检查是否是自己被移除
@@ -357,6 +370,8 @@ class SignalingMessageHandler {
 
   /// 处理会议结束消息
   void _handleMeetingEndedMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
+    debugPrint('_handleMeetingEndedMessage 处理会议结束消息 - 会议ID: $meetingId, 消息类型: ${message.type}');
+
     // 通知回调，由调用方处理 UI 逻辑（显示提示、清理资源、导航）
     onMeetingEnded?.call();
   }

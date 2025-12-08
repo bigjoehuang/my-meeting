@@ -96,7 +96,7 @@ class MeetingNotifier extends _$MeetingNotifier {
 
   /// 创建会议
   Future<Meeting?> createMeeting(String title) async {
-    debugPrint('📝 [用户操作] 开始创建会议 - 标题: $title');
+    debugPrint('📝 createMeeting  开始创建会议 - 标题: $title');
     state = state.copyWith(isLoading: true, error: null);
 
     try {
@@ -106,15 +106,15 @@ class MeetingNotifier extends _$MeetingNotifier {
         ),
       );
 
-      debugPrint('📋 [用户操作] 会议创建成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}, 会议UUID: ${meeting.meetingId}');
+      debugPrint('📋 createMeeting  会议创建成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}, 会议UUID: ${meeting.meetingId}');
       
       // 自动创建邀请码
       Invitation? invitation;
       try {
         invitation = await _apiService.createInvitation(meeting.id);
-        debugPrint('🎫 [用户操作] 邀请码创建成功 - 会议ID: ${meeting.id}, 邀请码: ${invitation.inviteCode}');
+        debugPrint('🎫  邀请码创建成功 - 会议ID: ${meeting.id}, 邀请码: ${invitation.inviteCode}');
       } catch (e) {
-        debugPrint('⚠️ [用户操作] 创建邀请码失败: $e');
+        debugPrint('⚠️  创建邀请码失败: $e');
         // 不阻止会议创建，邀请码可以稍后手动创建
       }
       
@@ -133,17 +133,18 @@ class MeetingNotifier extends _$MeetingNotifier {
         isLoading: false,
         error: errorMessage,
       );
-      debugPrint('❌ [用户操作] 创建会议失败 - 标题: $title, 错误: $e');
+      debugPrint('❌  创建会议失败 - 标题: $title, 错误: $e');
       return null;
     }
   }
 
   /// 创建会议并自动加入
   Future<bool> createAndJoinMeeting(String title) async {
-    debugPrint('🚀 [用户操作] 开始创建会议并自动加入 - 标题: $title');
+    debugPrint('createAndJoinMeeting  开始创建会议并自动加入 - 标题: $title');
+
     final meeting = await createMeeting(title);
     if (meeting == null) {
-      debugPrint('❌ [用户操作] 创建会议并自动加入失败 - 会议创建失败');
+      debugPrint('❌ createAndJoinMeeting 创建会议并自动加入失败 - 会议创建失败');
       return false;
     }
 
@@ -158,10 +159,10 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 初始化 WebRTC（只获取音频，不获取视频）
       try {
         await _webrtcService.initialize();
-        debugPrint('✅ [用户操作] WebRTC 初始化成功');
+        debugPrint('✅  WebRTC 初始化成功');
       } catch (e) {
         final errorString = e.toString();
-        debugPrint('❌ [用户操作] WebRTC 初始化失败: $e');
+        debugPrint('❌  WebRTC 初始化失败: $e');
         
         // 如果是权限相关的错误，需要显示给用户
         if (errorString.contains('权限') || 
@@ -173,10 +174,10 @@ class MeetingNotifier extends _$MeetingNotifier {
             state = state.copyWith(error: errorMessage);
           }
           // 权限错误时，仍然继续进入会议（但无法说话）
-          debugPrint('⚠️ [用户操作] 麦克风权限问题，但继续进入会议');
+          debugPrint('⚠️  麦克风权限问题，但继续进入会议');
         } else {
           // 其他错误也记录，但不阻止进入会议
-          debugPrint('⚠️ [用户操作] 获取音频流失败，但继续进入会议: $e');
+          debugPrint('⚠️  获取音频流失败，但继续进入会议: $e');
         }
       }
       
@@ -196,27 +197,29 @@ class MeetingNotifier extends _$MeetingNotifier {
           // 保留已有的邀请码（createMeeting 已设置）
         );
       }
-      debugPrint('✅ [用户操作] 创建会议并自动加入成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}');
+
+      debugPrint('✅  创建会议并自动加入成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}');
       return true;
     } catch (e) {
       final errorMessage = ErrorHandler.getFriendlyMessage(e, '创建并加入会议失败，请稍后重试');
       state = state.copyWith(
         error: errorMessage,
       );
-      debugPrint('❌ [用户操作] 创建会议并自动加入失败 - 会议ID: ${meeting.id}, 错误: $e');
+
+      debugPrint('❌  创建会议并自动加入失败 - 会议ID: ${meeting.id}, 错误: $e');
       return false;
     }
   }
 
   /// 加入会议（只需要邀请码）
   Future<bool> joinMeeting(String inviteCode) async {
-    debugPrint('🚪 [用户操作] 开始加入会议 - 邀请码: $inviteCode');
+    debugPrint('joinMeeting  开始加入会议 - 邀请码: $inviteCode');
     state = state.copyWith(isLoading: true, error: null);
 
     try {
       // 通过 API 加入会议（只需要邀请码）
       final meeting = await _apiService.joinMeeting(inviteCode);
-      debugPrint('📋 [用户操作] 会议信息获取成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}, 会议UUID: ${meeting.meetingId}');
+      debugPrint('📋  会议信息获取成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}, 会议UUID: ${meeting.meetingId}');
 
       // 连接到信令服务器
       await _signalingService.connect(meeting.meetingId);
@@ -227,10 +230,10 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 初始化 WebRTC（只获取音频，不获取视频）
       try {
         await _webrtcService.initialize();
-        debugPrint('✅ [用户操作] WebRTC 初始化成功');
+        debugPrint('✅  WebRTC 初始化成功');
       } catch (e) {
         final errorString = e.toString();
-        debugPrint('❌ [用户操作] WebRTC 初始化失败: $e');
+        debugPrint('❌  WebRTC 初始化失败: $e');
         
         // 如果是权限相关的错误，需要显示给用户
         if (errorString.contains('权限') || 
@@ -242,10 +245,10 @@ class MeetingNotifier extends _$MeetingNotifier {
             state = state.copyWith(error: errorMessage);
           }
           // 权限错误时，仍然继续进入会议（但无法说话）
-          debugPrint('⚠️ [用户操作] 麦克风权限问题，但继续进入会议');
+          debugPrint('⚠️  麦克风权限问题，但继续进入会议');
         } else {
           // 其他错误也记录，但不阻止进入会议
-          debugPrint('⚠️ [用户操作] 获取音频流失败，但继续进入会议: $e');
+          debugPrint('⚠️  获取音频流失败，但继续进入会议: $e');
         }
       }
       
@@ -278,7 +281,7 @@ class MeetingNotifier extends _$MeetingNotifier {
         );
       }
       
-      debugPrint('✅ [用户操作] 加入会议成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}');
+      debugPrint('✅  加入会议成功 - 会议ID: ${meeting.id}, 会议标题: ${meeting.title}');
       return true;
     } catch (e) {
       final errorMessage = ErrorHandler.getFriendlyMessage(e, '操作失败，请稍后重试');
@@ -286,7 +289,7 @@ class MeetingNotifier extends _$MeetingNotifier {
         isLoading: false,
         error: errorMessage,
       );
-      debugPrint('❌ [用户操作] 加入会议失败 - 邀请码: $inviteCode, 错误: $e');
+      debugPrint('❌  加入会议失败 - 邀请码: $inviteCode, 错误: $e');
       return false;
     }
   }
@@ -383,6 +386,8 @@ class MeetingNotifier extends _$MeetingNotifier {
 
   /// 获取参与者列表
   Future<void> loadParticipants() async {
+    debugPrint('loadParticipants  开始加载参与者列表');
+
     if (state.currentMeeting == null) {
       return;
     }
@@ -695,18 +700,18 @@ class MeetingNotifier extends _$MeetingNotifier {
     }
 
     final action = isMuted ? '禁言' : '解除禁言';
-    debugPrint('🔇 [用户操作] 主持人$action - 会议ID: ${state.currentMeeting!.id}, 目标用户ID: $userId, 操作: $action');
+    debugPrint('🔇  主持人$action - 会议ID: ${state.currentMeeting!.id}, 目标用户ID: $userId, 操作: $action');
     
     try {
       await _apiService.controlParticipantMute(state.currentMeeting!.id, userId, isMuted);
       // 立即更新本地状态（标记为被主持人控制）
       updateParticipantMuteStatus(userId, isMuted, byHost: true);
-      debugPrint('✅ [用户操作] 主持人$action成功 - 会议ID: ${state.currentMeeting!.id}, 目标用户ID: $userId');
+      debugPrint('✅  主持人$action成功 - 会议ID: ${state.currentMeeting!.id}, 目标用户ID: $userId');
       return true;
     } catch (e) {
       final errorMessage = ErrorHandler.getFriendlyMessage(e, '控制麦克风失败');
       state = state.copyWith(error: errorMessage);
-      debugPrint('❌ [用户操作] 主持人$action失败 - 会议ID: ${state.currentMeeting!.id}, 目标用户ID: $userId, 错误: $e');
+      debugPrint('❌  主持人$action失败 - 会议ID: ${state.currentMeeting!.id}, 目标用户ID: $userId, 错误: $e');
       return false;
     }
   }
@@ -785,14 +790,14 @@ class MeetingNotifier extends _$MeetingNotifier {
   Future<bool> toggleMute({int? currentUserId}) async {
     final currentMutedState = _webrtcService.isMuted;
     final newMutedState = !currentMutedState;
-    debugPrint('🎤 [用户操作] 切换麦克风 - 用户ID: $currentUserId, 当前状态: ${currentMutedState ? "静音" : "开启"}, 目标状态: ${newMutedState ? "静音" : "开启"}');
+    debugPrint('🎤  切换麦克风 - 用户ID: $currentUserId, 当前状态: ${currentMutedState ? "静音" : "开启"}, 目标状态: ${newMutedState ? "静音" : "开启"}');
     
     // 检测是否被主持人禁言
     if (currentUserId != null && isMutedByHost(currentUserId)) {
       // 如果当前是静音状态（isMuted == true），说明用户想开启麦克风
       // 被禁言时不能自己开启麦克风，应该阻止
       if (_webrtcService.isMuted) {
-        debugPrint('⚠️ [用户操作] 切换麦克风被阻止 - 用户ID: $currentUserId, 原因: 已被主持人禁言，无法开启麦克风');
+        debugPrint('⚠️  切换麦克风被阻止 - 用户ID: $currentUserId, 原因: 已被主持人禁言，无法开启麦克风');
         return false;
       }
     }
@@ -802,10 +807,10 @@ class MeetingNotifier extends _$MeetingNotifier {
     // 立即更新本地参与者的麦克风状态（因为后端不会将消息发送回发送者自己）
     if (currentUserId != null && !_isDisposed) {
       updateParticipantMuteStatus(currentUserId, newMutedState, byHost: false);
-      debugPrint('✅ [用户操作] 立即更新本地麦克风状态 - 用户ID: $currentUserId, 新状态: ${newMutedState ? "静音" : "开启"}');
+      debugPrint('✅  立即更新本地麦克风状态 - 用户ID: $currentUserId, 新状态: ${newMutedState ? "静音" : "开启"}');
     }
     
-    debugPrint('✅ [用户操作] 切换麦克风成功 - 用户ID: $currentUserId, 新状态: ${newMutedState ? "静音" : "开启"}');
+    debugPrint('✅  切换麦克风成功 - 用户ID: $currentUserId, 新状态: ${newMutedState ? "静音" : "开启"}');
     return true;
   }
 
@@ -931,7 +936,7 @@ class MeetingNotifier extends _$MeetingNotifier {
   /// 更新语音检测的流映射
   /// 当远程流变化或参与者列表变化时调用
   void _updateVoiceDetectionForStreams(List<MediaStream> streams) {
-    debugPrint('🔄 [语音检测] 更新语音检测流映射 - 远程流数量: ${streams.length}, 参与者数量: ${state.participants.length}');
+    debugPrint('_updateVoiceDetectionForStreams [语音检测] 更新语音检测流映射 - 远程流数量: ${streams.length}, 参与者数量: ${state.participants.length}');
     
     // 获取所有已匹配的用户ID
     final matchedUserIds = <int>{};

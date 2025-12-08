@@ -160,3 +160,5 @@ sudo tccutil reset Microphone com.bigjoe.meetingApp
 4. 系统设置中是否能看到应用
 5. 应用的 Bundle ID（`com.bigjoe.meetingApp`）
 
+
+

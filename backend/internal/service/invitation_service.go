@@ -2,20 +2,14 @@ package service
 
 import (
 	"fmt"
-	"math/rand"
 	"time"
 
 	"meeting-app/internal/model"
 	"meeting-app/internal/repository"
 )
 
-// generateInviteCode generates a random 4-digit invite code
-func generateInviteCode() string {
-	seededRand := rand.New(rand.NewSource(time.Now().UnixNano()))
-	// 生成4位数字（1000-9999）
-	code := seededRand.Intn(9000) + 1000
-	return fmt.Sprintf("%04d", code)
-}
+// Note: generateInviteCode is no longer used
+// Invite codes are now the meeting's MeetingID (UUID)
 
 // InvitationService defines the interface for invitation business logic
 type InvitationService interface {
@@ -39,6 +33,7 @@ func NewInvitationService(meetingRepo repository.MeetingRepository) InvitationSe
 }
 
 // CreateInvitation creates a new invitation for a meeting
+// The invite code is the meeting's MeetingID (UUID)
 func (s *invitationService) CreateInvitation(meetingID int64, maxUses int, expirationHours int, createdBy int64) (*model.Invitation, error) {
 	meeting, err := s.meetingRepo.GetMeetingByID(meetingID)
 	if err != nil {
@@ -52,28 +47,32 @@ func (s *invitationService) CreateInvitation(meetingID int64, maxUses int, expir
 		return nil, ErrMeetingNotActive
 	}
 
-	// 生成4位数字邀请码，如果已存在则重试（最多重试10次）
-	var inviteCode string
-	maxRetries := 10
-	for i := 0; i < maxRetries; i++ {
-		inviteCode = generateInviteCode()
-		// 检查邀请码是否已存在
-		existing, err := s.meetingRepo.GetInvitationByCode(inviteCode)
-		if err != nil {
-			return nil, fmt.Errorf("failed to check invitation code: %w", err)
-		}
-		if existing == nil {
-			// 邀请码不存在，可以使用
-			break
-		}
-		// 如果已存在且是最后一次重试，返回错误
-		if i == maxRetries-1 {
-			return nil, fmt.Errorf("failed to generate unique invitation code after %d attempts", maxRetries)
-		}
+	// 使用会议ID（UUID）作为邀请码
+	inviteCode := meeting.MeetingID
+
+	// 检查是否已存在该邀请码的邀请
+	existing, err := s.meetingRepo.GetInvitationByCode(inviteCode)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check invitation code: %w", err)
 	}
 
 	expiresAt := time.Now().Add(time.Duration(expirationHours) * time.Hour)
 
+	// 如果已存在邀请，更新其过期时间和使用限制
+	if existing != nil {
+		existing.ExpiresAt = expiresAt
+		existing.MaxUses = maxUses
+		existing.IsActive = true
+		existing.CreatedBy = createdBy
+		
+		if err := s.meetingRepo.UpdateInvitation(existing); err != nil {
+			return nil, fmt.Errorf("failed to update invitation: %w", err)
+		}
+		
+		return existing, nil
+	}
+
+	// 创建新邀请
 	invitation := &model.Invitation{
 		MeetingID:  meeting.ID,
 		InviteCode: inviteCode,
