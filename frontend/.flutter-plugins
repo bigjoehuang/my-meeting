@@ -13,6 +13,7 @@ image_picker_ios=/Users/hjoe/.pub-cache/hosted/pub.dev/image_picker_ios-0.8.13/
 image_picker_linux=/Users/hjoe/.pub-cache/hosted/pub.dev/image_picker_linux-0.2.2/
 image_picker_macos=/Users/hjoe/.pub-cache/hosted/pub.dev/image_picker_macos-0.2.2/
 image_picker_windows=/Users/hjoe/.pub-cache/hosted/pub.dev/image_picker_windows-0.2.2/
+integration_test=/opt/homebrew/Caskroom/flutter/3.29.0/flutter/packages/integration_test/
 path_provider=/Users/hjoe/.pub-cache/hosted/pub.dev/path_provider-2.1.5/
 path_provider_android=/Users/hjoe/.pub-cache/hosted/pub.dev/path_provider_android-2.2.19/
 path_provider_foundation=/Users/hjoe/.pub-cache/hosted/pub.dev/path_provider_foundation-2.4.2/

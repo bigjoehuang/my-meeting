@@ -177,12 +177,66 @@ meeting.create()  # 一行代码创建会议
 
 - `test_api_refactored.py` - API 测试（使用工具库）
 - `test_websocket_refactored.py` - WebSocket 测试（使用工具库）
+- `test_audio_conversation.py` - **音频对话效果测试**（自动测试入会和音频状态同步）
 
 ### 原始脚本（保留作为参考）
 
 - `test_api.py` - 原始 API 测试脚本
 - `test_websocket_simple.py` - 原始 WebSocket 测试脚本
 - `test_websocket.sh` - Bash 版本的 WebSocket 测试
+- `test_join_meeting.py` - 测试加入会议
+- `test_invited_user.py` - 测试受邀用户功能
+
+## 音频对话效果测试
+
+### `test_audio_conversation.py`
+
+**功能说明：**
+- 自动创建会议和邀请码
+- 自动创建多个用户（默认3个）并加入会议
+- 建立多个 WebSocket 连接
+- 测试音频静音/取消静音状态同步
+- 测试聊天消息发送和接收
+
+**使用方法：**
+```bash
+cd backend
+python3 scripts/test_audio_conversation.py
+```
+
+**测试流程：**
+1. 创建主持人用户和会议
+2. 创建邀请码
+3. 创建多个测试用户并加入会议
+4. 建立所有用户的 WebSocket 连接
+5. 测试音频状态同步（静音/取消静音）
+6. 测试聊天消息发送和接收
+7. 验证消息同步效果
+
+**前置要求：**
+- 需要安装 `websocket-client` 库：`pip install websocket-client`
+- 服务器需要运行在 `http://localhost:8080`
+
+**输出示例：**
+```
+============================================================
+自动测试：入会并使用音频对话效果
+============================================================
+
+Testing: 创建测试会议
+✓ 主持人用户创建成功 (User ID: 123)
+✓ 会议创建成功 (Meeting ID: 456)
+✓ 邀请码创建成功: ABC123
+
+Testing: 测试音频对话效果
+ℹ 创建 3 个测试用户并加入会议...
+ℹ 建立 WebSocket 连接...
+ℹ 等待所有用户同步...
+Testing: 测试音频静音/取消静音状态同步
+ℹ 用户1 执行静音操作...
+✓ 所有用户收到用户1的静音状态 (2/2)
+...
+```
 
 ## 使用示例
 
