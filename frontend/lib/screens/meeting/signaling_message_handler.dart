@@ -5,7 +5,9 @@ import '../../models/meeting.dart';
 import '../../providers/meeting/meeting_notifier.dart';
 import '../../providers/auth/auth_notifier.dart';
 import '../../services/signaling/signaling_messages.dart';
+import '../../utils/error_handler_extensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'message_controller.dart';
 
 /// WebSocket消息处理器
 /// 负责处理所有类型的WebSocket消息，并通过回调通知主界面
@@ -13,8 +15,13 @@ class SignalingMessageHandler {
   final int meetingId;
   final WidgetRef ref;
   final Meeting meeting;
+  final MessageController? messageController;
+  final bool Function()? getShowChatState; // 获取聊天界面显示状态的函数
+  final BuildContext? context; // 用于显示提示和导航
+  final bool Function()? isMounted; // 检查 widget 是否已销毁
+  final Future<void> Function()? onCleanupResources; // 清理资源（如渲染器）的回调
 
-  // 回调接口
+  // 回调接口（保留用于向后兼容，但优先使用内部实现）
   void Function(ChatMessage)? onChatMessage;
   void Function(int userId, String username, String nickname)? onUserJoin;
   void Function(int userId)? onUserLeave;
@@ -32,6 +39,11 @@ class SignalingMessageHandler {
     required this.meetingId,
     required this.ref,
     required this.meeting,
+    this.messageController,
+    this.getShowChatState,
+    this.context,
+    this.isMounted,
+    this.onCleanupResources,
     this.onChatMessage,
     this.onUserJoin,
     this.onUserLeave,
@@ -143,11 +155,63 @@ class SignalingMessageHandler {
         sentAt: sentAt,
       );
 
-      onChatMessage?.call(chatMessage);
+      // 如果提供了 messageController，直接处理消息（包括重复检查）
+      if (messageController != null) {
+        _processChatMessage(chatMessage);
+      } else {
+        // 否则使用回调（向后兼容）
+        onChatMessage?.call(chatMessage);
+      }
     } catch (e, stackTrace) {
       debugPrint('处理聊天消息时出错: $e');
       debugPrint('堆栈跟踪: $stackTrace');
       // 不显示错误给用户，静默失败，避免影响其他功能
+    }
+  }
+
+  /// 处理聊天消息（包括重复检查）
+  void _processChatMessage(ChatMessage message) {
+    try {
+      // 检查是否重复消息（避免自己发送的消息重复显示）
+      final authState = ref.read(authNotifierProvider);
+      final currentUserId = authState.currentUser?.id ?? 0;
+
+      if (message.senderUserId == currentUserId) {
+        // 检查是否已经有相同内容的消息（最近2秒内）
+        final now = DateTime.now();
+        final recentMessage = messageController!.messages.where((m) {
+          return m.senderUserId == currentUserId &&
+                 m.content == message.content &&
+                 (now.difference(m.sentAt).inSeconds < 2);
+        }).isNotEmpty;
+
+        if (recentMessage) {
+          // 消息已存在，可能是自己发送的，不重复添加
+          debugPrint('📝 [聊天消息] 检测到重复消息，跳过添加 - 用户ID: $currentUserId, 内容: ${message.content}');
+          return;
+        }
+      }
+
+      // 获取聊天界面显示状态
+      final showChat = getShowChatState?.call() ?? false;
+
+      // 添加消息到控制器
+      messageController!.addMessage(message, showChat: showChat);
+    } catch (e) {
+      // 如果 ref 已不可用，静默失败
+      debugPrint('处理聊天消息时出错（可能已销毁）: $e');
+    }
+  }
+
+  /// 添加系统消息（不需要重复检查）
+  void _addSystemMessage(ChatMessage message) {
+    if (messageController != null) {
+      // 获取聊天界面显示状态
+      final showChat = getShowChatState?.call() ?? false;
+      messageController!.addMessage(message, showChat: showChat);
+    } else {
+      // 向后兼容：使用回调
+      onChatMessage?.call(message);
     }
   }
 
@@ -184,7 +248,7 @@ class SignalingMessageHandler {
         content: '$nickname 加入了会议',
         sentAt: DateTime.now(),
       );
-      onChatMessage?.call(systemMessage);
+      _addSystemMessage(systemMessage);
     } else {
       // 输出日志：其他人离开会议
       debugPrint('👋 [会议事件] 收到用户离开通知 - 用户ID: $userId, 用户名: $username, 昵称: $nickname, 会议ID: $meetingId');
@@ -203,7 +267,7 @@ class SignalingMessageHandler {
         content: '$nickname 离开了会议',
         sentAt: DateTime.now(),
       );
-      onChatMessage?.call(systemMessage);
+      _addSystemMessage(systemMessage);
     }
   }
 
@@ -323,7 +387,7 @@ class SignalingMessageHandler {
         content: '主持人身份已转交给 ${newHostParticipant.nickname.isNotEmpty ? newHostParticipant.nickname : newHostParticipant.username}',
         sentAt: DateTime.now(),
       );
-      onChatMessage?.call(systemMessage);
+      _addSystemMessage(systemMessage);
 
       onHostTransferred?.call(oldHostUserId, newHostUserId);
 
@@ -360,11 +424,40 @@ class SignalingMessageHandler {
         debugPrint('离开会议失败: $e');
       });
 
-      // 通知回调，由调用方处理 UI 逻辑（显示提示、清理资源、导航）
-      onUserKicked?.call(userId);
+      // 如果提供了 context 和清理回调，直接处理 UI 逻辑
+      if (context != null && onCleanupResources != null) {
+        _handleUserKicked(userId);
+      } else {
+        // 否则使用回调（向后兼容）
+        onUserKicked?.call(userId);
+      }
     } catch (e) {
       // 如果 ref 已不可用，静默失败
       debugPrint('处理被移除消息时出错（可能已销毁）: $e');
+    }
+  }
+
+  /// 处理用户被移出会议
+  Future<void> _handleUserKicked(int userId) async {
+    // 检查 widget 是否已销毁
+    if (isMounted != null && !isMounted!()) return;
+    if (context == null) return;
+
+    // 显示提示信息
+    context!.showWarning('您已被主持人移出会议');
+
+    // 延迟退出，让用户看到提示
+    await Future.delayed(const Duration(seconds: 1));
+
+    // 再次检查 widget 是否已销毁
+    if (isMounted != null && !isMounted!()) return;
+
+    // 清理资源（渲染器等）
+    await onCleanupResources?.call();
+
+    // 返回主界面
+    if (isMounted != null && isMounted!() && context != null && context!.mounted) {
+      Navigator.of(context!).pushNamedAndRemoveUntil('/', (route) => false);
     }
   }
 
@@ -372,8 +465,43 @@ class SignalingMessageHandler {
   void _handleMeetingEndedMessage(SignalingMessage message, MeetingNotifier meetingNotifier) {
     debugPrint('_handleMeetingEndedMessage 处理会议结束消息 - 会议ID: $meetingId, 消息类型: ${message.type}');
 
-    // 通知回调，由调用方处理 UI 逻辑（显示提示、清理资源、导航）
-    onMeetingEnded?.call();
+    // 如果提供了 context 和清理回调，直接处理 UI 逻辑
+    if (context != null && onCleanupResources != null) {
+      _handleMeetingEnded(meetingNotifier);
+    } else {
+      // 否则使用回调（向后兼容）
+      onMeetingEnded?.call();
+    }
+  }
+
+  /// 处理会议结束
+  Future<void> _handleMeetingEnded(MeetingNotifier meetingNotifier) async {
+    // 检查 widget 是否已销毁
+    if (isMounted != null && !isMounted!()) return;
+    if (context == null) return;
+
+    // 显示提示信息
+    context!.showInfo('会议已结束');
+
+    // 延迟退出，让用户看到提示
+    await Future.delayed(const Duration(seconds: 1));
+
+    // 再次检查 widget 是否已销毁
+    if (isMounted != null && !isMounted!()) return;
+
+    // 清理会议状态
+    await meetingNotifier.leaveMeeting();
+
+    // 再次检查 widget 是否已销毁
+    if (isMounted != null && !isMounted!()) return;
+
+    // 清理资源（渲染器等）
+    await onCleanupResources?.call();
+
+    // 返回主界面
+    if (isMounted != null && isMounted!() && context != null && context!.mounted) {
+      Navigator.of(context!).pushNamedAndRemoveUntil('/', (route) => false);
+    }
   }
 
   /// 清理资源

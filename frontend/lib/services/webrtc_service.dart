@@ -42,6 +42,8 @@ class WebRTCService {
 
   /// 设置信令监听
   void _setupSignalingListeners() {
+    debugPrint('_setupSignalingListeners');
+
     _signalingService.messageStream.listen((message) {
       switch (message.type) {
         case SignalingMessageType.answer:
@@ -51,6 +53,7 @@ class WebRTCService {
           _handleCandidate(message);
           break;
         case SignalingMessageType.connected:
+          debugPrint('WebRTC 连接成功');
           // 连接成功，可以开始创建 offer
           // WebSocket 连接成功
           break;
@@ -62,6 +65,8 @@ class WebRTCService {
 
   /// 初始化 WebRTC 连接
   Future<void> initialize({bool forceReinitialize = false}) async {
+    debugPrint('WebRTC initialize');
+
     // 如果已有连接且不需要强制重新初始化，则跳过
     if (_peerConnection != null && !forceReinitialize) {
       AppLogger.webrtc('WebRTC连接已存在，跳过初始化');
@@ -144,6 +149,8 @@ class WebRTCService {
 
     // 监听远程流
     _peerConnection!.onTrack = (RTCTrackEvent event) {
+      debugPrint('_peerConnection.onTrack 收到轨道 - 轨道ID: ${event.track.id}, 轨道类型: ${event.track.kind}, 流ID: ${event.streams[0].id}');
+
       if (event.streams.isNotEmpty) {
         final stream = event.streams[0];
         final track = event.track;
@@ -163,7 +170,7 @@ class WebRTCService {
         final userIdStr = userId != null ? '用户ID: $userId' : '用户ID: 未知';
         
         // 首先记录收到的所有轨道类型（用于调试）
-        AppLogger.audio('📥 [音频接收] 收到远程轨道 - $userIdStr, 轨道类型: ${track.kind}, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}', tag: '音频播放');
+        AppLogger.audio('[音频接收] 收到远程轨道 - $userIdStr, 轨道类型: ${track.kind}, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}', tag: '音频播放');
         
         // 检查流是否已经存在，避免重复添加
         if (!_remoteStreams.contains(stream)) {
@@ -173,7 +180,7 @@ class WebRTCService {
           final audioTracks = stream.getAudioTracks();
           final videoTracks = stream.getVideoTracks();
           
-          AppLogger.audio('📥 [音频接收] 流信息 - $userIdStr, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
+          AppLogger.audio('[音频接收] 流信息 - $userIdStr, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
           
           // 如果流中没有音频轨道，输出警告并检查轨道状态
           if (audioTracks.isEmpty && track.kind == 'audio') {
@@ -204,11 +211,11 @@ class WebRTCService {
           }
           
           if (track.kind == 'audio') {
-            AppLogger.audio('📥 [音频接收] 收到远程音频流 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 静音: ${track.muted}, 音频轨道数: ${audioTracks.length}', tag: '音频播放');
+            AppLogger.audio('[音频接收] 收到远程音频流 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 静音: ${track.muted}, 音频轨道数: ${audioTracks.length}', tag: '音频播放');
             
             // 详细检查每个音频轨道
             for (var audioTrack in audioTracks) {
-              AppLogger.audio('📥 [音频接收] 音频轨道详情 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+              AppLogger.audio('[音频接收] 音频轨道详情 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
               
               // 确保音频轨道已启用
               if (!audioTrack.enabled) {
@@ -240,17 +247,18 @@ class WebRTCService {
               }
             });
           } else if (track.kind == 'video') {
-            AppLogger.audio('📥 [视频接收] 收到远程视频流 - 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
+            AppLogger.audio('[视频接收] 收到远程视频流 - 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
           } else {
-            AppLogger.audio('📥 [媒体接收] 收到远程媒体流 - 流ID: ${stream.id}, 轨道类型: ${track.kind}, 轨道ID: ${track.id}', tag: '音频播放');
+            AppLogger.audio('[媒体接收] 收到远程媒体流 - 流ID: ${stream.id}, 轨道类型: ${track.kind}, 轨道ID: ${track.id}', tag: '音频播放');
           }
           
           // 检查流中的音频轨道（用于处理音频播放）
           // 注意：在SFU架构中，音频和视频可能在不同的流中，这是正常的
           if (audioTracks.isNotEmpty) {
-            AppLogger.audio('📥 [音频接收] 流中包含 ${audioTracks.length} 个音频轨道，开始检查 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+            AppLogger.audio('[音频接收] 流中包含 ${audioTracks.length} 个音频轨道，开始检查 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+
             for (var audioTrack in audioTracks) {
-              AppLogger.audio('📥 [音频接收] 流中的音频轨道 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+              AppLogger.audio('[音频接收] 流中的音频轨道 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
               
               // 确保音频轨道已启用
               if (!audioTrack.enabled) {
@@ -293,16 +301,16 @@ class WebRTCService {
           // 延迟通知，避免频繁触发
           Future.delayed(const Duration(milliseconds: 100), () {
             _remoteStreamController.add(List.from(_remoteStreams));
-            AppLogger.audio('📥 [音频接收] 远程流已添加到列表 - $userIdStr, 流ID: ${stream.id}, 当前远程流总数: ${_remoteStreams.length}', tag: '音频播放');
+            AppLogger.audio('[音频接收] 远程流已添加到列表 - $userIdStr, 流ID: ${stream.id}, 当前远程流总数: ${_remoteStreams.length}', tag: '音频播放');
           });
         } else {
-          AppLogger.audio('📥 [音频接收] 远程流已存在，跳过添加 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+          AppLogger.audio('[音频接收] 远程流已存在，跳过添加 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
           
           // 即使流已存在，也检查音频轨道状态
           if (track.kind == 'audio') {
             final audioTracks = stream.getAudioTracks();
             for (var audioTrack in audioTracks) {
-              AppLogger.audio('📥 [音频接收] 已存在流的音频轨道状态 - $userIdStr, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+              AppLogger.audio('[音频接收] 已存在流的音频轨道状态 - $userIdStr, 轨道ID: ${audioTrack.id}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
             }
           }
         }
@@ -315,6 +323,8 @@ class WebRTCService {
 
   /// 获取用户媒体（只获取音频，不获取视频）
   Future<void> _getUserMedia() async {
+    debugPrint('_getUserMedia');
+
     try {
       // 先尝试使用简化的音频约束（Mac 上兼容性更好）
       // 如果失败，再尝试详细的约束
@@ -608,6 +618,8 @@ class WebRTCService {
 
   /// 处理 answer
   Future<void> _handleAnswer(SignalingMessage message) async {
+    debugPrint('_handleAnswer, 消息: $message');
+
     if (_peerConnection == null) {
       AppLogger.error('PeerConnection 不存在，忽略 answer', tag: 'WebRTC');
       return;
@@ -737,6 +749,8 @@ class WebRTCService {
 
   /// 处理 ICE candidate
   Future<void> _handleCandidate(SignalingMessage message) async {
+    debugPrint('_handleCandidate, 消息: $message');
+
     if (_peerConnection == null) return;
 
     final candidate = message.data['candidate'] as String;
@@ -768,8 +782,15 @@ class WebRTCService {
 
   /// 切换静音
   Future<void> toggleMute() async {
+    debugPrint('toggleMute');
+
+    if (_peerConnection == null) {
+      debugPrint('⚠️ [toggleMute] 切换静音失败 - PeerConnection 不存在');
+      return;
+    }
+
     if (_localStream == null) {
-      debugPrint('⚠️ [音频传输] 切换静音失败 - 本地流不存在');
+      debugPrint('⚠️ [toggleMute] 切换静音失败 - 本地流不存在');
       return;
     }
 
@@ -781,7 +802,7 @@ class WebRTCService {
       
       // 先更新轨道状态
       audioTrack.enabled = newEnabled;
-      debugPrint('📤 [音频传输] 切换麦克风状态 - 轨道ID: ${audioTrack.id}, 从 ${currentEnabled ? "开启" : "静音"} 切换到 ${newEnabled ? "开启" : "静音"}');
+      debugPrint('[toggleMute] 切换麦克风状态 - 轨道ID: ${audioTrack.id}, 从 ${currentEnabled ? "开启" : "静音"} 切换到 ${newEnabled ? "开启" : "静音"}');
       
       // 立即发送信令消息（同步发送，确保实时性）
       // 麦克风开启时（newEnabled = true），isMuted 应该是 false（未静音）
@@ -789,7 +810,7 @@ class WebRTCService {
       // 所以发送 !newEnabled，即切换后的静音状态
       _signalingService.sendMuteStatus(!newEnabled);
     } else {
-      debugPrint('⚠️ [音频传输] 切换静音失败 - 没有音频轨道');
+      debugPrint('⚠️ [toggleMute] 切换静音失败 - 没有音频轨道');
     }
   }
 

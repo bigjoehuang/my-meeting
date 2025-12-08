@@ -816,6 +816,7 @@ class MeetingNotifier extends _$MeetingNotifier {
 
   /// 强制静音（被主持人禁言时调用）
   Future<void> forceMute() async {
+    debugPrint('forceMute');
     await _webrtcService.forceMute();
   }
 

@@ -120,107 +120,16 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
       meetingId: widget.meeting.id,
       ref: ref,
       meeting: widget.meeting,
-      onChatMessage: (message) {
-        // 检查 widget 是否已销毁
-        if (!mounted) return;
-        
-        // 检查是否重复消息（避免自己发送的消息重复显示）
-        try {
-          final authState = ref.read(authNotifierProvider);
-          final currentUserId = authState.currentUser?.id ?? 0;
-          
-          if (message.senderUserId == currentUserId) {
-            // 检查是否已经有相同内容的消息（最近2秒内）
-            final now = DateTime.now();
-            final recentMessage = _messageController.messages.where((m) {
-              return m.senderUserId == currentUserId &&
-                     m.content == message.content &&
-                     (now.difference(m.sentAt).inSeconds < 2);
-            }).isNotEmpty;
-            
-            if (recentMessage) {
-              // 消息已存在，可能是自己发送的，不重复添加
-              return;
-            }
-          }
-          
-          if (mounted) {
-            _messageController.addMessage(message, showChat: _showChat);
-          }
-        } catch (e) {
-          // 如果 ref 已不可用，静默失败
-          debugPrint('处理聊天消息时出错（可能已销毁）: $e');
-        }
-      },
-      onUserJoin: (userId, username, nickname) {
-        // 用户加入处理已在 SignalingMessageHandler 中完成
-      },
-      onUserLeave: (userId) {
-        // 用户离开处理已在 SignalingMessageHandler 中完成
-      },
-      onMuteStatusChanged: (userId, isMuted, byHost) {
-        // 麦克风状态变化处理已在 SignalingMessageHandler 中完成
-      },
-      onSignalStrengthChanged: (userId, signalStrength) {
-        // 信号强度变化处理已在 SignalingMessageHandler 中完成
-      },
-      onHostTransferred: (oldHostId, newHostId) {
-        // 主持人转交处理已在 SignalingMessageHandler 中完成
-      },
-      onUserKicked: (userId) async {
-        // 用户被移出会议，显示提示并离开会议界面
-        if (!mounted) return;
-
-        // 显示提示信息
-        context.showWarning('您已被主持人移出会议');
-
-        // 延迟退出，让用户看到提示
-        await Future.delayed(const Duration(seconds: 1));
-
-        if (!mounted) return;
-
+      messageController: _messageController,
+      getShowChatState: () => _showChat,
+      context: context,
+      isMounted: () => mounted,
+      onCleanupResources: () async {
         // 清理渲染器
         await _localRenderer.dispose();
         for (var renderer in _remoteRenderers) {
           await renderer.dispose();
         }
-
-        // 返回主界面
-        if (mounted) {
-          Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-        }
-      },
-      onMeetingEnded: () async {
-        // 会议已结束，显示提示并离开会议界面
-        if (!mounted) return;
-
-        // 显示提示信息
-        context.showInfo('会议已结束');
-
-        // 延迟退出，让用户看到提示
-        await Future.delayed(const Duration(seconds: 1));
-
-        if (!mounted) return;
-
-        // 清理会议状态
-        final meetingNotifier = ref.read(meetingNotifierProvider.notifier);
-        await meetingNotifier.leaveMeeting();
-
-        if (!mounted) return;
-
-        // 清理渲染器
-        await _localRenderer.dispose();
-        for (var renderer in _remoteRenderers) {
-          await renderer.dispose();
-        }
-
-        // 返回主界面
-        if (mounted) {
-          Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-        }
-      },
-      onConnectionChanged: (isConnected) {
-        // 连接状态变化处理已在 ConnectionManager 中完成
       },
     );
 
