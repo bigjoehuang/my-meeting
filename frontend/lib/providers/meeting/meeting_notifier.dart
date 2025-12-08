@@ -969,6 +969,8 @@ class MeetingNotifier extends _$MeetingNotifier {
     
     // 设置流接收回调：当收到远程流但用户ID未知时，尝试从参与者列表匹配
     _webrtcService.setOnStreamReceived((streamId) {
+      debugPrint('setOnStreamReceived')     ;
+
       if (_isDisposed) return null;
       
       debugPrint('🔍 [语音检测] 收到未知流，尝试匹配用户ID - 流ID: $streamId, 参与者数量: ${state.participants.length}');

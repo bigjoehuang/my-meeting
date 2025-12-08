@@ -11,6 +11,9 @@ class VoiceActivityDetector {
   final Map<int, Timer> _detectionTimers = {};
   final Map<int, double> _audioLevels = {};
   
+  // 正在检测的用户（避免并行检测）
+  final Set<int> _detectingUsers = {};
+  
   // 说话者状态流
   final _speakingController = StreamController<int?>.broadcast();
   Stream<int?> get speakingStream => _speakingController.stream;
@@ -36,6 +39,8 @@ class VoiceActivityDetector {
   /// [stream] 音频流
   /// [peerConnection] RTCPeerConnection，用于获取统计信息（可选，用于本地流时可为null）
   void addParticipantStream(int userId, MediaStream stream, {RTCPeerConnection? peerConnection}) {
+    debugPrint('addParticipantStream');
+
     // 检查是否已有该用户的流
     final existingStream = _participantStreams[userId];
     if (existingStream != null && existingStream.id != stream.id) {
@@ -114,21 +119,32 @@ class VoiceActivityDetector {
   void _stopDetection(int userId) {
     _detectionTimers[userId]?.cancel();
     _detectionTimers.remove(userId);
+    // 清除检测标志
+    _detectingUsers.remove(userId);
   }
   
   /// 检测音频级别
   void _detectAudioLevel(int userId, MediaStream stream) async {
-    debugPrint('_detectAudioLevel 开始检测 - 用户ID: $userId, 流ID: ${stream.id}');
+    // 避免并行检测：如果该用户正在检测，跳过本次检测
+    if (_detectingUsers.contains(userId)) {
+      return;
+    }
+    
+    // 标记为正在检测
+    _detectingUsers.add(userId);
+    
     try {
       // 首先验证流对象是否仍然有效
       // 检查存储的流对象和传入的流对象是否是同一个
       final storedStream = _participantStreams[userId];
       if (storedStream != stream) {
-        debugPrint('⚠️ [语音检测] 流对象不匹配 - 用户ID: $userId, 存储的流ID: ${storedStream?.id ?? "null"}, 当前流ID: ${stream.id}');
         // 使用存储的流对象（可能是更新的）
-        if (storedStream != null) {
-          return _detectAudioLevel(userId, storedStream);
+        if (storedStream == null) {
+          // 如果存储的流也为空，直接返回
+          return;
         }
+        // 使用存储的流对象继续检测（不递归调用，避免并行问题）
+        stream = storedStream;
       }
       
       final audioTracks = stream.getAudioTracks();
@@ -207,6 +223,9 @@ class VoiceActivityDetector {
       }
     } catch (e) {
       debugPrint('❌ [语音检测] 检测音频级别失败 - 用户ID: $userId, 错误: $e');
+    } finally {
+      // 清除检测标志，允许下次检测
+      _detectingUsers.remove(userId);
     }
   }
   
@@ -398,6 +417,7 @@ class VoiceActivityDetector {
     _participantStreams.clear();
     _participantConnections.clear();
     _audioLevels.clear();
+    _detectingUsers.clear();
     _silenceTimer?.cancel();
     _currentSpeaker = null;
     _speakingController.close();
