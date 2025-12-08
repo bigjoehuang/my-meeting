@@ -161,6 +161,9 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
     // 设置连接管理器
     _connectionManager.setupConnectionListener(meetingNotifier);
     
+    // 设置连接状态监听（在界面启动时设置，更好地管理生命周期）
+    meetingNotifier.setupConnectionMonitoring();
+    
     // 设置语音活动检测（在界面启动时设置，更好地管理生命周期）
     meetingNotifier.setupVoiceDetection();
   }

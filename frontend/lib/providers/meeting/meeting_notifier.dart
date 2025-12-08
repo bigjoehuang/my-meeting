@@ -159,8 +159,8 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 先连接信令服务器
       await _signalingService.connect(meeting.meetingId);
       
-      // 设置连接状态监听
-      setupConnectionMonitoring();
+      // 注意：连接状态监听在 MeetingScreen 界面启动时设置，而不是在这里
+      // 这样可以更好地管理生命周期，只在需要显示时才监听
       
       // 等待连接建立
       await Future.delayed(const Duration(milliseconds: 1000));
@@ -199,14 +199,8 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 等待一下确保数据库事务已提交
       await Future.delayed(const Duration(milliseconds: 500));
       
-      // 立即拉取最新的在线用户列表
-      await loadParticipants();
-      
-      // 如果第一次加载失败或参与者列表为空，再尝试一次
-      if (state.participants.isEmpty) {
-        await Future.delayed(const Duration(milliseconds: 300));
-        await loadParticipants();
-      }
+      // 注意：参与者列表在 MeetingScreen 界面启动时加载，而不是在这里
+      // 这样可以避免重复的API调用，界面启动时加载更符合生命周期管理
       
       // 注意：语音活动检测在 MeetingScreen 界面启动时设置，而不是在这里
       // 这样可以更好地管理生命周期，只在需要显示时才检测
@@ -248,8 +242,8 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 连接到信令服务器
       await _signalingService.connect(meeting.meetingId);
       
-      // 设置连接状态监听
-      setupConnectionMonitoring();
+      // 注意：连接状态监听在 MeetingScreen 界面启动时设置，而不是在这里
+      // 这样可以更好地管理生命周期，只在需要显示时才监听
       
       // 等待连接建立
       await Future.delayed(const Duration(milliseconds: 1000));
@@ -288,14 +282,8 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 等待一下确保数据库事务已提交
       await Future.delayed(const Duration(milliseconds: 500));
       
-      // 立即拉取最新的在线用户列表（包括自己）
-      await loadParticipants();
-      
-      // 如果第一次加载失败或参与者列表为空，再尝试一次
-      if (state.participants.isEmpty) {
-        await Future.delayed(const Duration(milliseconds: 300));
-        await loadParticipants();
-      }
+      // 注意：参与者列表在 MeetingScreen 界面启动时加载，而不是在这里
+      // 这样可以避免重复的API调用，界面启动时加载更符合生命周期管理
       
       // 注意：语音活动检测在 MeetingScreen 界面启动时设置，而不是在这里
       // 这样可以更好地管理生命周期，只在需要显示时才检测
