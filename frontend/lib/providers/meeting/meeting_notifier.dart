@@ -58,6 +58,12 @@ class MeetingNotifier extends _$MeetingNotifier {
       _localStreamSubscription = null;
       _speakingStreamSubscription?.cancel();
       _speakingStreamSubscription = null;
+      _webrtcConnectionStateSubscription?.cancel();
+      _webrtcConnectionStateSubscription = null;
+      _webrtcIceConnectionStateSubscription?.cancel();
+      _webrtcIceConnectionStateSubscription = null;
+      _websocketConnectionStateSubscription?.cancel();
+      _websocketConnectionStateSubscription = null;
       
       // 清理语音检测器
       _voiceDetector.dispose();
@@ -153,6 +159,9 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 先连接信令服务器
       await _signalingService.connect(meeting.meetingId);
       
+      // 设置连接状态监听
+      setupConnectionMonitoring();
+      
       // 等待连接建立
       await Future.delayed(const Duration(milliseconds: 1000));
       
@@ -223,6 +232,9 @@ class MeetingNotifier extends _$MeetingNotifier {
 
       // 连接到信令服务器
       await _signalingService.connect(meeting.meetingId);
+      
+      // 设置连接状态监听
+      setupConnectionMonitoring();
       
       // 等待连接建立
       await Future.delayed(const Duration(milliseconds: 1000));
@@ -830,12 +842,108 @@ class MeetingNotifier extends _$MeetingNotifier {
     await _webrtcService.switchCamera();
   }
 
+  // ==================== 连接状态监控 ====================
+
+  /// 设置连接状态监听
+  void setupConnectionMonitoring() {
+    // 先取消旧的订阅（如果存在）
+    _webrtcConnectionStateSubscription?.cancel();
+    _webrtcIceConnectionStateSubscription?.cancel();
+    _websocketConnectionStateSubscription?.cancel();
+
+    // 监听 WebRTC 连接状态变化
+    _webrtcConnectionStateSubscription = _webrtcService.connectionStateStream.listen((state) {
+      if (_isDisposed) return;
+      
+      debugPrint('📡 [连接监控] WebRTC 连接状态变化: $state');
+      
+      switch (state) {
+        case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+          debugPrint('✅ [连接监控] WebRTC 连接已建立');
+          break;
+        case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+          debugPrint('⚠️ [连接监控] WebRTC 连接已断开');
+          break;
+        case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+          debugPrint('❌ [连接监控] WebRTC 连接失败');
+          break;
+        case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
+          debugPrint('🔒 [连接监控] WebRTC 连接已关闭');
+          break;
+        default:
+          break;
+      }
+    });
+
+    // 监听 WebRTC ICE 连接状态变化
+    _webrtcIceConnectionStateSubscription = _webrtcService.iceConnectionStateStream.listen((state) {
+      if (_isDisposed) return;
+      
+      debugPrint('🧊 [连接监控] WebRTC ICE 连接状态变化: $state');
+    });
+
+    // 监听 WebSocket 连接状态变化
+    _websocketConnectionStateSubscription = _signalingService.connectionStream.listen((isConnected) {
+      if (_isDisposed) return;
+      
+      debugPrint('📡 [连接监控] WebSocket 连接状态变化: $isConnected');
+      
+      if (isConnected) {
+        // WebSocket 重连成功，检查 WebRTC 连接状态
+        final webrtcState = _webrtcService.connectionState;
+        final iceState = _webrtcService.iceConnectionState;
+        
+        debugPrint('✅ [连接监控] WebSocket 已连接，检查 WebRTC 状态 - 连接状态: $webrtcState, ICE 状态: $iceState');
+        
+        // 如果 WebRTC 未连接或连接失败，尝试重连
+        if (webrtcState == null ||
+            webrtcState == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+            webrtcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+            webrtcState == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+          debugPrint('🔄 [连接监控] WebSocket 已连接但 WebRTC 未连接，触发 WebRTC 重连');
+          _reconnectWebRTC();
+        } else if (iceState == RTCIceConnectionState.RTCIceConnectionStateFailed ||
+                   iceState == RTCIceConnectionState.RTCIceConnectionStateDisconnected) {
+          debugPrint('🔄 [连接监控] WebSocket 已连接但 ICE 连接失败，触发 WebRTC 重连');
+          _reconnectWebRTC();
+        }
+      } else {
+        debugPrint('⚠️ [连接监控] WebSocket 已断开');
+      }
+    });
+  }
+
+  /// 重连 WebRTC（用于外部调用或自动重连）
+  Future<void> _reconnectWebRTC() async {
+    if (_isDisposed) return;
+    
+    try {
+      debugPrint('🔄 [连接监控] 开始手动重连 WebRTC...');
+      
+      // 如果正在重连，跳过
+      if (_webrtcService.isReconnecting) {
+        debugPrint('⏳ [连接监控] WebRTC 正在重连中，跳过');
+        return;
+      }
+      
+      // 调用 WebRTC 服务的重连方法
+      await _webrtcService.reconnect();
+      
+      debugPrint('✅ [连接监控] WebRTC 手动重连成功');
+    } catch (e) {
+      debugPrint('❌ [连接监控] WebRTC 手动重连失败: $e');
+    }
+  }
+
   // ==================== 语音检测 ====================
 
   // Stream 订阅管理
   StreamSubscription<List<MediaStream>>? _remoteStreamsSubscription;
   StreamSubscription<MediaStream?>? _localStreamSubscription;
   StreamSubscription<int?>? _speakingStreamSubscription;
+  StreamSubscription<RTCPeerConnectionState>? _webrtcConnectionStateSubscription;
+  StreamSubscription<RTCIceConnectionState>? _webrtcIceConnectionStateSubscription;
+  StreamSubscription<bool>? _websocketConnectionStateSubscription;
 
   /// 设置语音活动检测
   void setupVoiceDetection() {

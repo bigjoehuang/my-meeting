@@ -36,6 +36,23 @@ class WebRTCService {
   final List<RTCIceCandidate> _pendingCandidates = [];
   bool _remoteDescriptionSet = false;
 
+  // 连接状态管理
+  final _connectionStateController = StreamController<RTCPeerConnectionState>.broadcast();
+  Stream<RTCPeerConnectionState> get connectionStateStream => _connectionStateController.stream;
+  
+  final _iceConnectionStateController = StreamController<RTCIceConnectionState>.broadcast();
+  Stream<RTCIceConnectionState> get iceConnectionStateStream => _iceConnectionStateController.stream;
+
+  // 自动重连相关
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
+  static const int _maxReconnectAttempts = 5;
+  static const Duration _reconnectDelay = Duration(seconds: 3);
+  bool _shouldAutoReconnect = true;
+  bool _isReconnecting = false;
+  RTCPeerConnectionState? _lastConnectionState;
+  RTCIceConnectionState? _lastIceConnectionState;
+
   WebRTCService(this._signalingService) {
     _setupSignalingListeners();
   }
@@ -135,6 +152,26 @@ class WebRTCService {
     };
 
     _peerConnection = await createPeerConnection(configuration);
+
+    // 监听连接状态变化
+    _peerConnection!.onConnectionState = (RTCPeerConnectionState state) {
+      _lastConnectionState = state;
+      _connectionStateController.add(state);
+      AppLogger.webrtc('WebRTC 连接状态变化: $state');
+      
+      // 处理连接状态变化
+      _handleConnectionStateChange(state);
+    };
+
+    // 监听 ICE 连接状态变化
+    _peerConnection!.onIceConnectionState = (RTCIceConnectionState state) {
+      _lastIceConnectionState = state;
+      _iceConnectionStateController.add(state);
+      AppLogger.webrtc('WebRTC ICE 连接状态变化: $state');
+      
+      // 处理 ICE 连接状态变化
+      _handleIceConnectionStateChange(state);
+    };
 
     // 监听 ICE candidate
     _peerConnection!.onIceCandidate = (RTCIceCandidate candidate) {
@@ -718,6 +755,10 @@ class WebRTCService {
       }
       _pendingCandidates.clear();
       AppLogger.success('WebRTC 连接建立完成', tag: 'WebRTC');
+      
+      // 连接建立成功，重置重连计数
+      _reconnectAttempts = 0;
+      _isReconnecting = false;
     } catch (e, stackTrace) {
       AppLogger.error('设置远程描述失败', tag: 'WebRTC', error: e, stackTrace: stackTrace);
       
@@ -908,8 +949,178 @@ class WebRTCService {
     _onStreamReceived = callback;
   }
 
+  /// 处理连接状态变化
+  void _handleConnectionStateChange(RTCPeerConnectionState state) {
+    switch (state) {
+      case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+        // 连接成功，重置重连计数
+        _reconnectAttempts = 0;
+        _isReconnecting = false;
+        _cancelReconnectTimer();
+        AppLogger.success('WebRTC 连接已建立', tag: 'WebRTC');
+        break;
+        
+      case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+        // 连接断开，尝试重连
+        AppLogger.warning('WebRTC 连接已断开', tag: 'WebRTC');
+        _scheduleReconnect();
+        break;
+        
+      case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+        // 连接失败，尝试重连
+        AppLogger.error('WebRTC 连接失败', tag: 'WebRTC');
+        _scheduleReconnect();
+        break;
+        
+      case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
+        // 连接已关闭，不重连（可能是主动关闭）
+        _cancelReconnectTimer();
+        _isReconnecting = false;
+        AppLogger.webrtc('WebRTC 连接已关闭', tag: 'WebRTC');
+        break;
+        
+      default:
+        break;
+    }
+  }
+
+  /// 处理 ICE 连接状态变化
+  void _handleIceConnectionStateChange(RTCIceConnectionState state) {
+    switch (state) {
+      case RTCIceConnectionState.RTCIceConnectionStateConnected:
+      case RTCIceConnectionState.RTCIceConnectionStateCompleted:
+        // ICE 连接成功
+        AppLogger.success('WebRTC ICE 连接已建立', tag: 'WebRTC');
+        break;
+        
+      case RTCIceConnectionState.RTCIceConnectionStateDisconnected:
+        // ICE 连接断开
+        AppLogger.warning('WebRTC ICE 连接已断开', tag: 'WebRTC');
+        // 如果 PeerConnection 状态也是断开，会触发重连
+        break;
+        
+      case RTCIceConnectionState.RTCIceConnectionStateFailed:
+        // ICE 连接失败
+        AppLogger.error('WebRTC ICE 连接失败', tag: 'WebRTC');
+        // 如果 PeerConnection 状态也是失败，会触发重连
+        break;
+        
+      default:
+        break;
+    }
+  }
+
+  /// 安排自动重连
+  void _scheduleReconnect() {
+    // 如果不需要自动重连，或正在重连，或已达到最大重连次数，则跳过
+    if (!_shouldAutoReconnect || _isReconnecting) {
+      return;
+    }
+
+    if (_reconnectAttempts >= _maxReconnectAttempts) {
+      AppLogger.error('WebRTC 重连次数已达上限（$_maxReconnectAttempts 次），停止重连', tag: 'WebRTC');
+      _isReconnecting = false;
+      return;
+    }
+
+    // 检查 WebSocket 是否已连接（重连需要信令服务器）
+    if (!_signalingService.isConnected) {
+      AppLogger.warning('WebSocket 未连接，等待 WebSocket 连接后再重连 WebRTC', tag: 'WebRTC');
+      // 不立即重连，等待 WebSocket 连接
+      return;
+    }
+
+    _reconnectAttempts++;
+    _isReconnecting = true;
+    
+    // 指数退避：延迟时间 = 基础延迟 * 重连次数
+    final delay = _reconnectDelay * _reconnectAttempts;
+    
+    AppLogger.webrtc('WebRTC 将在 ${delay.inSeconds} 秒后尝试第 $_reconnectAttempts 次重连', tag: 'WebRTC');
+    
+    _cancelReconnectTimer();
+    _reconnectTimer = Timer(delay, () {
+      if (_isReconnecting && _signalingService.isConnected) {
+        _reconnect();
+      } else {
+        _isReconnecting = false;
+      }
+    });
+  }
+
+  /// 执行重连
+  Future<void> _reconnect() async {
+    if (!_isReconnecting) {
+      return;
+    }
+
+    try {
+      AppLogger.webrtc('开始重连 WebRTC 连接...', tag: 'WebRTC');
+      
+      // 重新初始化连接（强制重新初始化）
+      await initialize(forceReinitialize: true);
+      
+      // 等待媒体流获取完成
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      // 重新创建并发送 offer
+      await createOffer();
+      
+      AppLogger.success('WebRTC 重连成功', tag: 'WebRTC');
+      _reconnectAttempts = 0;
+      _isReconnecting = false;
+    } catch (e) {
+      AppLogger.error('WebRTC 重连失败', tag: 'WebRTC', error: e);
+      
+      // 重连失败，继续尝试（如果未达到最大次数）
+      if (_reconnectAttempts < _maxReconnectAttempts) {
+        _isReconnecting = false; // 重置状态，允许下次重连
+        _scheduleReconnect();
+      } else {
+        _isReconnecting = false;
+        AppLogger.error('WebRTC 重连失败，已达到最大重连次数', tag: 'WebRTC');
+      }
+    }
+  }
+
+  /// 取消重连定时器
+  void _cancelReconnectTimer() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+  }
+
+  /// 启用/禁用自动重连
+  void setAutoReconnect(bool enabled) {
+    _shouldAutoReconnect = enabled;
+    if (!enabled) {
+      _cancelReconnectTimer();
+      _isReconnecting = false;
+    }
+  }
+
+  /// 手动触发重连（用于外部调用）
+  Future<void> reconnect() async {
+    _reconnectAttempts = 0; // 重置计数
+    _isReconnecting = false; // 重置状态
+    await _reconnect();
+  }
+
+  /// 获取当前连接状态
+  RTCPeerConnectionState? get connectionState => _lastConnectionState;
+  
+  /// 获取当前 ICE 连接状态
+  RTCIceConnectionState? get iceConnectionState => _lastIceConnectionState;
+  
+  /// 是否正在重连
+  bool get isReconnecting => _isReconnecting;
+
   /// 清理资源
   Future<void> dispose() async {
+    // 停止自动重连
+    _shouldAutoReconnect = false;
+    _cancelReconnectTimer();
+    _isReconnecting = false;
+
     await _localStream?.dispose();
     _localStream = null;
 
@@ -928,8 +1139,11 @@ class WebRTCService {
     // 清理流与用户ID的映射
     _streamToUserIdMap.clear();
 
+    // 关闭所有流控制器
     await _remoteStreamController.close();
     await _localStreamController.close();
+    await _connectionStateController.close();
+    await _iceConnectionStateController.close();
   }
 }
 

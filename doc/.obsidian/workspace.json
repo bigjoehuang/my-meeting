@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "SFU_原理与流程详解.md",
+                "file": "WEBRTC_REVIEW.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "SFU_原理与流程详解"
+              "title": "WEBRTC_REVIEW"
             }
           }
         ]
@@ -185,9 +185,10 @@
   },
   "active": "7bd2835adf87649b",
   "lastOpenFiles": [
+    "WEBRTC_CONNECTION_MONITORING_IMPLEMENTATION.md",
+    "SFU_原理与流程详解.md",
     "SFU_IMPLEMENTATION.md",
     "SIGNALING.md",
-    "SFU_原理与流程详解.md",
     "STRUCTURED_LOGGING_MIGRATION.md",
     "STRUCTURED_LOGGING_IMPLEMENTATION.md",
     "RECORDING_IMPLEMENTATION.md",
@@ -209,7 +210,6 @@
     "ERROR_HANDLING_MIGRATION.md",
     "ERROR_HANDLING_IMPLEMENTATION.md",
     "database_design.md",
-    "DATA_INTERACTION_REVIEW.md",
-    "CHAT_SOLUTION_EVALUATION.md"
+    "DATA_INTERACTION_REVIEW.md"
   ]
 }
