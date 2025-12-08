@@ -196,8 +196,17 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 创建并发送 offer
       await _webrtcService.createOffer();
       
+      // 等待一下确保数据库事务已提交
+      await Future.delayed(const Duration(milliseconds: 500));
+      
       // 立即拉取最新的在线用户列表
       await loadParticipants();
+      
+      // 如果第一次加载失败或参与者列表为空，再尝试一次
+      if (state.participants.isEmpty) {
+        await Future.delayed(const Duration(milliseconds: 300));
+        await loadParticipants();
+      }
       
       // 设置语音活动检测
       setupVoiceDetection();
@@ -214,9 +223,12 @@ class MeetingNotifier extends _$MeetingNotifier {
       return true;
     } catch (e) {
       final errorMessage = ErrorHandler.getFriendlyMessage(e, '创建并加入会议失败，请稍后重试');
-      state = state.copyWith(
-        error: errorMessage,
-      );
+      if (!_isDisposed) {
+        state = state.copyWith(
+          isLoading: false,
+          error: errorMessage,
+        );
+      }
 
       debugPrint('❌  创建会议并自动加入失败 - 会议ID: ${meeting.id}, 错误: $e');
       return false;
