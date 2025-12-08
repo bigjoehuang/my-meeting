@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"meeting-app/internal/model"
@@ -47,8 +48,7 @@ func (s *invitationService) CreateInvitation(meetingID int64, maxUses int, expir
 		return nil, ErrMeetingNotActive
 	}
 
-	// 使用会议ID（UUID）作为邀请码
-	inviteCode := meeting.MeetingID
+	inviteCode := strconv.FormatInt(meetingID, 10)
 
 	// 检查是否已存在该邀请码的邀请
 	existing, err := s.meetingRepo.GetInvitationByCode(inviteCode)
@@ -64,11 +64,11 @@ func (s *invitationService) CreateInvitation(meetingID int64, maxUses int, expir
 		existing.MaxUses = maxUses
 		existing.IsActive = true
 		existing.CreatedBy = createdBy
-		
+
 		if err := s.meetingRepo.UpdateInvitation(existing); err != nil {
 			return nil, fmt.Errorf("failed to update invitation: %w", err)
 		}
-		
+
 		return existing, nil
 	}
 
@@ -144,4 +144,3 @@ func (s *invitationService) RevokeInvitation(code string) error {
 func (s *invitationService) IncrementInviteUsage(code string) error {
 	return s.meetingRepo.IncrementInviteUsage(code)
 }
-
