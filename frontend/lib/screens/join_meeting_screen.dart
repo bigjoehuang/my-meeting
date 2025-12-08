@@ -135,30 +135,27 @@ class _JoinMeetingScreenState extends ConsumerState<JoinMeetingScreen> {
 
                   const SizedBox(height: 32),
 
-                  // 使用 RepaintBoundary 隔离输入框，避免不必要的重绘
-                  RepaintBoundary(
-                    child: TextFormField(
-                      controller: _inviteCodeController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                      ],
-                      decoration: const InputDecoration(
-                        labelText: '邀请码',
-                        prefixIcon: Icon(Icons.vpn_key),
-                        border: OutlineInputBorder(),
-                        hintText: '请输入邀请码',
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return '请输入邀请码';
-                        }
-                        if (!RegExp(r'^\d+$').hasMatch(value)) {
-                          return '邀请码只能包含数字';
-                        }
-                        return null;
-                      },
+                  TextFormField(
+                    controller: _inviteCodeController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: '邀请码',
+                      prefixIcon: Icon(Icons.vpn_key),
+                      border: OutlineInputBorder(),
+                      hintText: '请输入邀请码',
                     ),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return '请输入邀请码';
+                      }
+                      if (!RegExp(r'^\d+$').hasMatch(value)) {
+                        return '邀请码只能包含数字';
+                      }
+                      return null;
+                    },
                   ),
 
                   const SizedBox(height: 32),

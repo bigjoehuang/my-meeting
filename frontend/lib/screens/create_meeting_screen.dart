@@ -129,7 +129,10 @@ class _CreateMeetingScreenState extends ConsumerState<CreateMeetingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final meetingState = ref.watch(meetingNotifierProvider);
+    // 只监听 isLoading 状态，避免不必要的重建导致输入框丢失焦点
+    final isLoading = ref.watch(
+      meetingNotifierProvider.select((state) => state.isLoading),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -180,11 +183,11 @@ class _CreateMeetingScreenState extends ConsumerState<CreateMeetingScreen> {
                 const SizedBox(height: 32),
 
                 ElevatedButton(
-                  onPressed: meetingState.isLoading ? null : _handleCreateMeeting,
+                  onPressed: isLoading ? null : _handleCreateMeeting,
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
-                  child: meetingState.isLoading
+                  child: isLoading
                       ? const SizedBox(
                           height: 20,
                           width: 20,
