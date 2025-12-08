@@ -185,6 +185,7 @@
   },
   "active": "7bd2835adf87649b",
   "lastOpenFiles": [
+    "WEBRTC_GOROUTINE_CLEANUP_IMPLEMENTATION.md",
     "WEBRTC_CONNECTION_MONITORING_IMPLEMENTATION.md",
     "SFU_原理与流程详解.md",
     "SFU_IMPLEMENTATION.md",
@@ -209,7 +210,6 @@
     "FLUTTER_DEVELOPMENT.md",
     "ERROR_HANDLING_MIGRATION.md",
     "ERROR_HANDLING_IMPLEMENTATION.md",
-    "database_design.md",
-    "DATA_INTERACTION_REVIEW.md"
+    "database_design.md"
   ]
 }

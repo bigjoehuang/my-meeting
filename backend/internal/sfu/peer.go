@@ -1,6 +1,7 @@
 package sfu
 
 import (
+	"context"
 	"log"
 	"sync"
 
@@ -23,6 +24,8 @@ type Peer struct {
 	AudioTrack  *webrtc.TrackLocalStaticRTP     // 音频轨道（用于发送音频到客户端）
 	VideoTrack  *webrtc.TrackLocalStaticRTP     // 视频轨道（用于发送视频到客户端）
 	mu          sync.RWMutex                   // 读写锁，保证并发安全
+	ctx         context.Context                 // Context 用于控制 goroutine 生命周期
+	cancel      context.CancelFunc              // Cancel 函数用于取消所有相关的 goroutine
 	onTrack     func(*webrtc.TrackRemote, *webrtc.RTPReceiver) // 接收到媒体流时的回调
 	onICE       func(*webrtc.ICECandidate)      // ICE candidate 生成时的回调
 	onICEState  func(webrtc.ICEConnectionState) // ICE 连接状态变化时的回调
@@ -47,11 +50,16 @@ func NewPeer(id string, userID int64, meetingID string, config webrtc.Configurat
 		return nil, err
 	}
 
+	// 创建 context 和 cancel 函数，用于控制 goroutine 生命周期
+	ctx, cancel := context.WithCancel(context.Background())
+	
 	peer := &Peer{
 		ID:        id,
 		UserID:    userID,
 		MeetingID: meetingID,
 		PC:        pc,
+		ctx:       ctx,
+		cancel:    cancel,
 	}
 
 	// 设置事件处理器
@@ -157,10 +165,16 @@ func (p *Peer) SetQualityMonitor(monitor *QualityMonitor) {
 	p.qualityMonitor = monitor
 }
 
-// Close closes the peer connection
+// Close closes the peer connection and cancels all related goroutines
 func (p *Peer) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	
+	// 取消所有相关的 goroutine（包括转发任务）
+	if p.cancel != nil {
+		p.cancel()
+		log.Printf("Cancelled all goroutines for peer %s", p.ID)
+	}
 	
 	// Stop quality monitoring if active
 	if p.qualityMonitor != nil {
@@ -174,7 +188,16 @@ func (p *Peer) Close() error {
 			return err
 		}
 	}
+	
+	log.Printf("Peer %s closed and all resources cleaned up", p.ID)
 	return nil
+}
+
+// Context returns the context for this peer
+func (p *Peer) Context() context.Context {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.ctx
 }
 
 // CreateOffer creates an offer for the peer connection
