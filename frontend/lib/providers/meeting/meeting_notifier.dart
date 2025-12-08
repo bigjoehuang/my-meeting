@@ -994,6 +994,22 @@ class MeetingNotifier extends _$MeetingNotifier {
       }
     });
     
+    // 主动检查并添加已存在的本地流（如果本地流在设置监听器之前就已经存在）
+    final existingLocalStream = _webrtcService.currentLocalStream;
+    if (existingLocalStream != null) {
+      final currentUserId = _getCurrentUserId();
+      if (currentUserId != null) {
+        final peerConnection = _webrtcService.peerConnection;
+        final audioTracks = existingLocalStream.getAudioTracks();
+        _voiceDetector.addParticipantStream(currentUserId, existingLocalStream, peerConnection: peerConnection);
+        debugPrint('✅ [setupVoiceDetection] 主动添加已存在的本地流到语音检测器 - 用户ID: $currentUserId, 流ID: ${existingLocalStream.id}, 音频轨道数: ${audioTracks.length}');
+      } else {
+        debugPrint('⚠️ [setupVoiceDetection] 无法获取当前用户ID，跳过添加已存在的本地流');
+      }
+    } else {
+      debugPrint('ℹ️ [setupVoiceDetection] 当前没有本地流，等待本地流创建');
+    }
+    
     // 监听本地流变化
     _localStreamSubscription = _webrtcService.localStreamStream.listen((stream) {
       debugPrint('setOnLocalStream');

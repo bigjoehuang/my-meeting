@@ -239,3 +239,6 @@ go func(peer *Peer, localTrack *webrtc.TrackLocalStaticRTP, sender *webrtc.RTPSe
    - 避免长时间阻塞
    - 提高响应性
 
+
+
+

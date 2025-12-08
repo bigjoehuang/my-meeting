@@ -1,8 +1,9 @@
+import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
 /// 应用日志工具类
-/// 统一管理日志输出，自动添加时间戳
+/// 统一管理日志输出，自动添加时间戳和线程ID
 class AppLogger {
   /// 时间格式化器
   static final DateFormat _timeFormatter = DateFormat('HH:mm:ss.SSS');
@@ -12,10 +13,25 @@ class AppLogger {
     return _timeFormatter.format(DateTime.now());
   }
 
-  /// 格式化日志消息（添加时间戳）
+  /// 获取当前线程/Isolate ID
+  /// 在 Dart 中，使用 Isolate.current.hashCode 作为标识符
+  static String _getThreadId() {
+    try {
+      // 获取当前 Isolate 的 hashCode 作为线程标识
+      final isolateId = Isolate.current.hashCode;
+      // 转换为16进制，更易读
+      return isolateId.toRadixString(16).toUpperCase().padLeft(8, '0');
+    } catch (e) {
+      // 如果获取失败，返回默认值
+      return 'MAIN';
+    }
+  }
+
+  /// 格式化日志消息（添加时间戳和线程ID）
   static String _formatMessage(String message) {
     final timestamp = _getTimestamp();
-    return '[$timestamp] $message';
+    final threadId = _getThreadId();
+    return '[$timestamp][Thread:$threadId] $message';
   }
 
   /// 输出调试日志

@@ -28,9 +28,6 @@ class VoiceActivityDetector {
   
   Timer? _silenceTimer;
   
-  // 日志计数器（用于控制日志输出频率）
-  int _logCounter = 0;
-  
   // 记录哪些用户已经输出过空轨道警告（避免重复日志）
   final Set<int> _emptyTrackWarnedUsers = {};
   
@@ -101,24 +98,30 @@ class VoiceActivityDetector {
       return;
     }
     
-    final timer = Timer.periodic(_detectionInterval, (_) {
+    final timer = Timer.periodic(_detectionInterval, (timer) {
       // 每次检测时，使用存储的流对象（可能是更新的）
       final currentStream = _participantStreams[userId];
       if (currentStream != null) {
         _detectAudioLevel(userId, currentStream);
       } else {
-        debugPrint('⚠️ [语音检测] 流对象已不存在 - 用户ID: $userId');
+        debugPrint('⚠️ [语音检测] 流对象已不存在，停止检测 - 用户ID: $userId');
         _stopDetection(userId);
+        timer.cancel(); // 确保定时器被取消
       }
     });
     
     _detectionTimers[userId] = timer;
+    debugPrint('✅ [语音检测] 开始检测定时器 - 用户ID: $userId, 检测间隔: ${_detectionInterval.inMilliseconds}ms');
   }
   
   /// 停止检测指定参与者的语音活动
   void _stopDetection(int userId) {
-    _detectionTimers[userId]?.cancel();
-    _detectionTimers.remove(userId);
+    final timer = _detectionTimers[userId];
+    if (timer != null) {
+      timer.cancel();
+      _detectionTimers.remove(userId);
+      debugPrint('🛑 [语音检测] 停止检测定时器 - 用户ID: $userId');
+    }
     // 清除检测标志
     _detectingUsers.remove(userId);
   }
@@ -127,11 +130,17 @@ class VoiceActivityDetector {
   void _detectAudioLevel(int userId, MediaStream stream) async {
     // 避免并行检测：如果该用户正在检测，跳过本次检测
     if (_detectingUsers.contains(userId)) {
+      debugPrint('⏭️ [语音检测] 跳过检测（正在检测中） - 用户ID: $userId');
       return;
     }
     
+    debugPrint('🎤 [语音检测] 开始检测音频级别 - 用户ID: $userId, 流ID: ${stream.id}');
+    
     // 标记为正在检测
     _detectingUsers.add(userId);
+    
+    // 确保在异常情况下也能清除检测标志
+    bool detectionCompleted = false;
     
     try {
       // 首先验证流对象是否仍然有效
@@ -141,6 +150,7 @@ class VoiceActivityDetector {
         // 使用存储的流对象（可能是更新的）
         if (storedStream == null) {
           // 如果存储的流也为空，直接返回
+          debugPrint('⚠️ [语音检测] 存储的流对象也为空，停止检测 - 用户ID: $userId');
           return;
         }
         // 使用存储的流对象继续检测（不递归调用，避免并行问题）
@@ -191,16 +201,13 @@ class VoiceActivityDetector {
       
       // 获取音频级别
       final peerConnection = _participantConnections[userId];
+      debugPrint('🎤 [语音检测] 准备获取音频级别 - 用户ID: $userId, 有PeerConnection: ${peerConnection != null}, 轨道ID: ${audioTrack.id}, 轨道已启用: ${audioTrack.enabled}');
       final audioLevel = await _estimateAudioLevel(stream, audioTrack, peerConnection);
       final previousLevel = _audioLevels[userId] ?? 0.0;
       _audioLevels[userId] = audioLevel;
       
-      // 每 10 次检测输出一次日志（约每秒一次），避免日志过多
-      _logCounter++;
-      if (_logCounter % 10 == 0) {
-        debugPrint('🎤 [语音检测] 音频级别检测 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold, 是否说话: ${audioLevel > _speakingThreshold}');
-      }
-      
+      debugPrint('🎤 [语音检测] 音频级别检测完成 - 用户ID: $userId, 音频级别: ${audioLevel.toStringAsFixed(4)}, 阈值: $_speakingThreshold, 是否说话: ${audioLevel > _speakingThreshold}, 之前级别: ${previousLevel.toStringAsFixed(4)}');
+
       // 记录音频级别显著变化（超过阈值或从说话变为静音）
       final wasSpeaking = previousLevel > _speakingThreshold;
       final isSpeaking = audioLevel > _speakingThreshold;
@@ -221,11 +228,21 @@ class VoiceActivityDetector {
         }
         _updateSpeakingStatus(userId, false);
       }
-    } catch (e) {
+      
+      detectionCompleted = true;
+    } catch (e, stackTrace) {
       debugPrint('❌ [语音检测] 检测音频级别失败 - 用户ID: $userId, 错误: $e');
+      debugPrint('❌ [语音检测] 堆栈: $stackTrace');
+      // 即使发生异常，也要确保检测标志被清除
+      detectionCompleted = true;
     } finally {
       // 清除检测标志，允许下次检测
-      _detectingUsers.remove(userId);
+      if (_detectingUsers.contains(userId)) {
+        _detectingUsers.remove(userId);
+        if (!detectionCompleted) {
+          debugPrint('⚠️ [语音检测] 检测未正常完成，但已清除检测标志 - 用户ID: $userId');
+        }
+      }
     }
   }
   
@@ -246,28 +263,35 @@ class VoiceActivityDetector {
       if (peerConnection != null) {
         try {
           final audioLevel = await _getAudioLevelFromStats(peerConnection, audioTrack);
+          // 如果统计API返回0，说明没有声音，直接返回0（不使用降级方案）
+          // 如果统计API返回大于0的值，说明有声音，返回该值
           if (audioLevel > 0.0) {
-            // 成功获取到音频级别
+            // 成功获取到音频级别（有声音）
             return audioLevel;
           } else {
-            // 统计API返回0，可能是没有声音或API不支持
-            debugPrint('⚠️ [语音检测] 统计API返回0，可能没有声音或API不支持');
+            // 统计API返回0，说明没有声音，直接返回0
+            // 注意：这里不使用降级方案，因为0表示真实没有声音
+            return 0.0;
           }
         } catch (e) {
+          // 统计API获取失败（抛出异常），使用降级方案
           debugPrint('❌ [语音检测] 通过统计API获取音频级别失败，使用降级方案 - 错误: $e');
+          // 降级方案：基于轨道状态估算
+          // 注意：这是一个临时方案，应该通过统计API获取真实值
+          // 如果轨道启用且流存在，假设可能有声音，返回一个略高于阈值的值
+          // 但这会导致即使不说话也会显示在说话，所以应该尽量使用统计API
+          // 返回略高于阈值的值，确保能够触发说话检测（但这不是真实的音频级别）
+          const fallbackLevel = _speakingThreshold * 1.5; // 返回略高于阈值的值（0.0075）
+          debugPrint('⚠️ [语音检测] 使用降级方案 - 返回级别: ${fallbackLevel.toStringAsFixed(4)}（这不是真实的音频级别）');
+          return fallbackLevel;
         }
       } else {
-        debugPrint('⚠️ [语音检测] PeerConnection为null，无法使用统计API');
+        // PeerConnection为null，无法使用统计API，使用降级方案
+        debugPrint('⚠️ [语音检测] PeerConnection为null，无法使用统计API，使用降级方案');
+        const fallbackLevel = _speakingThreshold * 1.5; // 返回略高于阈值的值（0.0075）
+        debugPrint('⚠️ [语音检测] 使用降级方案 - 返回级别: ${fallbackLevel.toStringAsFixed(4)}（这不是真实的音频级别）');
+        return fallbackLevel;
       }
-      
-      // 降级方案：基于轨道状态估算
-      // 注意：这是一个临时方案，应该通过统计API获取真实值
-      // 如果轨道启用且流存在，假设可能有声音，返回一个略高于阈值的值
-      // 但这会导致即使不说话也会显示在说话，所以应该尽量使用统计API
-      // 返回略高于阈值的值，确保能够触发说话检测（但这不是真实的音频级别）
-      final fallbackLevel = _speakingThreshold * 1.5; // 返回略高于阈值的值（0.0075）
-      debugPrint('⚠️ [语音检测] 使用降级方案 - 返回级别: ${fallbackLevel.toStringAsFixed(4)}（这不是真实的音频级别）');
-      return fallbackLevel;
     } catch (e) {
       debugPrint('估算音频级别失败: $e');
       return 0.0;
@@ -356,9 +380,14 @@ class VoiceActivityDetector {
         }
       }
       
-      debugPrint('⚠️ [语音检测] 统计API中未找到音频级别信息 - 已检查 ${stats.length} 个统计报告');
+      debugPrint('⚠️ [语音检测] 统计API中未找到音频级别信息 - 已检查 ${stats.length} 个统计报告, 轨道ID: ${track.id}');
+      // 输出所有统计报告的类型，帮助调试
+      if (stats.isNotEmpty) {
+        final reportTypes = stats.map((r) => r.type).toSet().toList();
+        debugPrint('⚠️ [语音检测] 统计报告类型: ${reportTypes.join(", ")}');
+      }
     } catch (e, stackTrace) {
-      debugPrint('❌ [语音检测] 获取音频统计失败: $e');
+      debugPrint('❌ [语音检测] 获取音频统计失败 - 轨道ID: ${track.id}, 错误: $e');
       debugPrint('❌ [语音检测] 堆栈: $stackTrace');
     }
     return 0.0;

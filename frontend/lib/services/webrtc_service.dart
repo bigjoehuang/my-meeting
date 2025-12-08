@@ -43,6 +43,9 @@ class WebRTCService {
   // 本地流控制器
   final _localStreamController = StreamController<MediaStream?>.broadcast();
   Stream<MediaStream?> get localStreamStream => _localStreamController.stream;
+  
+  /// 获取当前本地流（用于同步访问）
+  MediaStream? get currentLocalStream => _localStream;
 
   // ICE candidate 缓存：在远程描述设置之前收到的 candidates 会被缓存
   final List<RTCIceCandidate> _pendingCandidates = [];

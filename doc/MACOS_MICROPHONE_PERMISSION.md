@@ -162,3 +162,6 @@ sudo tccutil reset Microphone com.bigjoe.meetingApp
 
 
 
+
+
+
