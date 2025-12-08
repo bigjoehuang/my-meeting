@@ -973,7 +973,7 @@ class MeetingNotifier extends _$MeetingNotifier {
 
       if (_isDisposed) return null;
       
-      debugPrint('🔍 [语音检测] 收到未知流，尝试匹配用户ID - 流ID: $streamId, 参与者数量: ${state.participants.length}');
+      debugPrint('🔍 [setOnStreamReceived] 收到未知流，尝试匹配用户ID - 流ID: $streamId, 参与者数量: ${state.participants.length}');
       
       // 获取所有已匹配的用户ID
       final matchedUserIds = <int>{};
@@ -987,17 +987,19 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 查找未匹配的参与者
       for (final participant in state.participants) {
         if (!matchedUserIds.contains(participant.userId)) {
-          debugPrint('✅ [语音检测] 匹配流到参与者 - 流ID: $streamId, 用户ID: ${participant.userId}, 昵称: ${participant.nickname}');
+          debugPrint('✅ [setOnStreamReceived] 匹配流到参与者 - 流ID: $streamId, 用户ID: ${participant.userId}, 昵称: ${participant.nickname}');
           return participant.userId;
         }
       }
       
-      debugPrint('⚠️ [语音检测] 无法匹配流到参与者 - 流ID: $streamId');
+      debugPrint('⚠️ [setOnStreamReceived] 无法匹配流到参与者 - 流ID: $streamId');
       return null;
     });
     
     // 监听远程流变化
     _remoteStreamsSubscription = _webrtcService.remoteStreamsStream.listen((streams) {
+      debugPrint('setOnRemoteStreams');
+
       if (!_isDisposed) {
         // 当有新的远程流时，尝试将其添加到语音检测器
         _updateVoiceDetectionForStreams(streams);
@@ -1006,6 +1008,8 @@ class MeetingNotifier extends _$MeetingNotifier {
     
     // 监听本地流变化
     _localStreamSubscription = _webrtcService.localStreamStream.listen((stream) {
+      debugPrint('setOnLocalStream');
+
       if (_isDisposed) return;
       
       if (stream != null) {
@@ -1015,12 +1019,12 @@ class MeetingNotifier extends _$MeetingNotifier {
           final peerConnection = _webrtcService.peerConnection;
           final audioTracks = stream.getAudioTracks();
           _voiceDetector.addParticipantStream(currentUserId, stream, peerConnection: peerConnection);
-          debugPrint('✅ [语音检测] 添加本地流到语音检测器 - 用户ID: $currentUserId, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}');
+          debugPrint('✅ [setOnLocalStream] 添加本地流到语音检测器 - 用户ID: $currentUserId, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}');
         } else {
-          debugPrint('⚠️ [语音检测] 无法获取当前用户ID，跳过添加本地流');
+          debugPrint('⚠️ [setOnLocalStream] 无法获取当前用户ID，跳过添加本地流');
         }
       } else {
-        debugPrint('⚠️ [语音检测] 本地流为null');
+        debugPrint('⚠️ [setOnLocalStream] 本地流为null');
       }
     });
     
@@ -1030,6 +1034,8 @@ class MeetingNotifier extends _$MeetingNotifier {
     
     // 监听说话者变化
     _speakingStreamSubscription = _voiceDetector.speakingStream.listen((speakingUserId) {
+      debugPrint('setOnSpeakingStream');
+
       if (!_isDisposed) {
         final previousSpeaker = state.currentSpeaker;
         state = state.copyWith(currentSpeaker: speakingUserId);
@@ -1041,17 +1047,17 @@ class MeetingNotifier extends _$MeetingNotifier {
         if (speakingUserId != null) {
           if (previousSpeaker != speakingUserId) {
             if (isCurrentUser) {
-              debugPrint('🗣️ [语音检测] ⭐ 当前用户正在说话 - 用户ID: $speakingUserId, 音频级别: ${_voiceDetector.getAudioLevel(speakingUserId).toStringAsFixed(4)}');
+              debugPrint('🗣️ [setOnSpeakingStream] ⭐ 当前用户正在说话 - 用户ID: $speakingUserId, 音频级别: ${_voiceDetector.getAudioLevel(speakingUserId).toStringAsFixed(4)}');
             } else {
-              debugPrint('🗣️ [语音检测] 说话者状态更新 - 当前说话者: $speakingUserId${previousSpeaker != null ? ", 上一个说话者: $previousSpeaker" : ""}');
+              debugPrint('🗣️ [setOnSpeakingStream] 说话者状态更新 - 当前说话者: $speakingUserId${previousSpeaker != null ? ", 上一个说话者: $previousSpeaker" : ""}');
             }
           }
         } else {
           if (previousSpeaker != null) {
             if (previousSpeaker == currentUserId) {
-              debugPrint('🔇 [语音检测] ⭐ 当前用户停止说话 - 用户ID: $previousSpeaker');
+              debugPrint('🔇 [setOnSpeakingStream] ⭐ 当前用户停止说话 - 用户ID: $previousSpeaker');
             } else {
-              debugPrint('🔇 [语音检测] 说话者状态更新 - 无说话者（上一个说话者: $previousSpeaker）');
+              debugPrint('🔇 [setOnSpeakingStream] 说话者状态更新 - 无说话者（上一个说话者: $previousSpeaker）');
             }
           }
         }
