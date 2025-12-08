@@ -40,7 +40,6 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
   // UI状态
   bool _showChat = false;
   bool _showParticipants = false;
-  int? _currentSpeakerId;
   String _startTimeText = '';
   bool _isNetworkConnected = true; // 网络连接状态
   bool _hasShownInvitationDialog = false; // 是否已显示邀请码对话框
@@ -161,6 +160,9 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
 
     // 设置连接管理器
     _connectionManager.setupConnectionListener(meetingNotifier);
+    
+    // 设置语音活动检测（在界面启动时设置，更好地管理生命周期）
+    meetingNotifier.setupVoiceDetection();
   }
 
   /// 更新会议开始时间显示
@@ -353,7 +355,7 @@ class _MeetingScreenState extends ConsumerState<MeetingScreen> {
                         flex: _showChat ? 2 : 1,
                         child: ParticipantsArea(
                           participants: meetingState.participants,
-                          currentSpeakerId: _currentSpeakerId,
+                          currentSpeakerId: meetingState.currentSpeaker,
                           meeting: widget.meeting,
                           meetingNotifier: meetingNotifier,
                         ),

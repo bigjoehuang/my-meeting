@@ -208,8 +208,8 @@ class MeetingNotifier extends _$MeetingNotifier {
         await loadParticipants();
       }
       
-      // 设置语音活动检测
-      setupVoiceDetection();
+      // 注意：语音活动检测在 MeetingScreen 界面启动时设置，而不是在这里
+      // 这样可以更好地管理生命周期，只在需要显示时才检测
       
       // 确保保留邀请码（createMeeting 已经创建了邀请码并保存到状态中）
       if (!_isDisposed) {
@@ -297,8 +297,8 @@ class MeetingNotifier extends _$MeetingNotifier {
         await loadParticipants();
       }
       
-      // 设置语音活动检测
-      setupVoiceDetection();
+      // 注意：语音活动检测在 MeetingScreen 界面启动时设置，而不是在这里
+      // 这样可以更好地管理生命周期，只在需要显示时才检测
       
       if (!_isDisposed) {
         state = state.copyWith(
