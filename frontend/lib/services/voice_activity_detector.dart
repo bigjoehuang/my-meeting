@@ -118,6 +118,7 @@ class VoiceActivityDetector {
   
   /// 检测音频级别
   void _detectAudioLevel(int userId, MediaStream stream) async {
+    debugPrint('_detectAudioLevel 开始检测 - 用户ID: $userId, 流ID: ${stream.id}');
     try {
       // 首先验证流对象是否仍然有效
       // 检查存储的流对象和传入的流对象是否是同一个

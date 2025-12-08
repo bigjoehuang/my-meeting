@@ -219,7 +219,7 @@ class WebRTCService {
         final userIdStr = userId != null ? '用户ID: $userId' : '用户ID: 未知';
         
         // 首先记录收到的所有轨道类型（用于调试）
-        AppLogger.audio('[音频接收] 收到远程轨道 - $userIdStr, 轨道类型: ${track.kind}, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}', tag: '音频播放');
+        AppLogger.audio('[onTrack] 收到远程轨道 - $userIdStr, 轨道类型: ${track.kind}, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}', tag: '音频播放');
         
         // 检查流是否已经存在，避免重复添加
         if (!_remoteStreams.contains(stream)) {
@@ -229,42 +229,42 @@ class WebRTCService {
           final audioTracks = stream.getAudioTracks();
           final videoTracks = stream.getVideoTracks();
           
-          AppLogger.audio('[音频接收] 流信息 - $userIdStr, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
+          AppLogger.audio('[onTrack] 流信息 - $userIdStr, 流ID: ${stream.id}, 音频轨道数: ${audioTracks.length}, 视频轨道数: ${videoTracks.length}', tag: '音频播放');
           
           // 如果流中没有音频轨道，输出警告并检查轨道状态
           if (audioTracks.isEmpty && track.kind == 'audio') {
-            AppLogger.warning('⚠️ [音频接收] 收到音频轨道但流中没有音频轨道 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}', tag: '音频播放');
-            AppLogger.warning('⚠️ [音频接收] 这可能是因为：1) 流中的轨道还没有被添加 2) 这是视频流而不是音频流', tag: '音频播放');
+            AppLogger.warning('⚠️ [onTrack] 收到音频轨道但流中没有音频轨道 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}', tag: '音频播放');
+            AppLogger.warning('⚠️ [onTrack] 这可能是因为：1) 流中的轨道还没有被添加 2) 这是视频流而不是音频流', tag: '音频播放');
             
             // 检查轨道是否在流中（可能轨道和流是分开的）
-            AppLogger.audio('📊 [音频接收] 轨道详细信息 - 轨道ID: ${track.id}, 轨道标签: ${track.label}, 轨道类型: ${track.kind}, 已启用: ${track.enabled}, 静音: ${track.muted}', tag: '音频播放');
-            AppLogger.audio('📊 [音频接收] 流详细信息 - 流ID: ${stream.id}, 流标签: ${stream.id}, 轨道数: ${stream.getTracks().length}', tag: '音频播放');
+            AppLogger.audio('📊 [onTrack] 轨道详细信息 - 轨道ID: ${track.id}, 轨道标签: ${track.label}, 轨道类型: ${track.kind}, 已启用: ${track.enabled}, 静音: ${track.muted}', tag: '音频播放');
+            AppLogger.audio('📊 [onTrack] 流详细信息 - 流ID: ${stream.id}, 流标签: ${stream.id}, 轨道数: ${stream.getTracks().length}', tag: '音频播放');
             
             // 列出流中的所有轨道
             final allTracks = stream.getTracks();
-            AppLogger.audio('📊 [音频接收] 流中的所有轨道 - 流ID: ${stream.id}, 轨道数量: ${allTracks.length}', tag: '音频播放');
+            AppLogger.audio('📊 [onTrack] 流中的所有轨道 - 流ID: ${stream.id}, 轨道数量: ${allTracks.length}', tag: '音频播放');
             for (var t in allTracks) {
-              AppLogger.audio('📊 [音频接收] 轨道 - 类型: ${t.kind}, ID: ${t.id}, 标签: ${t.label}, 已启用: ${t.enabled}, 静音: ${t.muted}', tag: '音频播放');
+              AppLogger.audio('📊 [onTrack] 轨道 - 类型: ${t.kind}, ID: ${t.id}, 标签: ${t.label}, 已启用: ${t.enabled}, 静音: ${t.muted}', tag: '音频播放');
             }
             
             // 等待一段时间后再次检查（流可能还在初始化）
             Future.delayed(const Duration(milliseconds: 1000), () {
               final delayedAudioTracks = stream.getAudioTracks();
               if (delayedAudioTracks.isNotEmpty) {
-                AppLogger.success('✅ [音频接收] 延迟检查：流中现在有 ${delayedAudioTracks.length} 个音频轨道 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+                AppLogger.success('✅ [onTrack] 延迟检查：流中现在有 ${delayedAudioTracks.length} 个音频轨道 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
               } else {
-                AppLogger.warning('⚠️ [音频接收] 延迟检查：流中仍然没有音频轨道 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
-                AppLogger.warning('⚠️ [音频接收] 这可能是因为：1) SFU没有转发音频流 2) 流中的音频轨道被移除了', tag: '音频播放');
+                AppLogger.warning('⚠️ [onTrack] 延迟检查：流中仍然没有音频轨道 - $userIdStr, 流ID: ${stream.id}', tag: '音频播放');
+                AppLogger.warning('⚠️ [onTrack] 这可能是因为：1) SFU没有转发音频流 2) 流中的音频轨道被移除了', tag: '音频播放');
               }
             });
           }
           
           if (track.kind == 'audio') {
-            AppLogger.audio('[音频接收] 收到远程音频流 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 静音: ${track.muted}, 音频轨道数: ${audioTracks.length}', tag: '音频播放');
+            AppLogger.audio('[onTrack] 收到远程音频流 - $userIdStr, 流ID: ${stream.id}, 轨道ID: ${track.id}, 轨道标签: ${track.label}, 已启用: ${track.enabled}, 静音: ${track.muted}, 音频轨道数: ${audioTracks.length}', tag: '音频播放');
             
             // 详细检查每个音频轨道
             for (var audioTrack in audioTracks) {
-              AppLogger.audio('[音频接收] 音频轨道详情 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
+              AppLogger.audio('[onTrack] 音频轨道详情 - $userIdStr, 轨道ID: ${audioTrack.id}, 标签: ${audioTrack.label}, 已启用: ${audioTrack.enabled}, 静音: ${audioTrack.muted}', tag: '音频播放');
               
               // 确保音频轨道已启用
               if (!audioTrack.enabled) {
