@@ -199,6 +199,9 @@ class MeetingNotifier extends _$MeetingNotifier {
       // 立即拉取最新的在线用户列表
       await loadParticipants();
       
+      // 设置语音活动检测
+      setupVoiceDetection();
+      
       // 确保保留邀请码（createMeeting 已经创建了邀请码并保存到状态中）
       if (!_isDisposed) {
         state = state.copyWith(
